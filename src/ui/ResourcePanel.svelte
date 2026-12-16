@@ -1,0 +1,89 @@
+<script lang="ts">
+  import type { ComputedSheet } from "../engine";
+  import type { Character, Resources } from "../engine/character";
+  import { adjustResource, applyDamage, applyHealing, applyRest } from "../engine/resources";
+
+  let { character, sheet, editable, onchange }: {
+    character: Character;
+    sheet: ComputedSheet;
+    editable: boolean;
+    onchange: (c: Character) => void;
+  } = $props();
+
+  type Track = "hp" | "tempHp" | "sp" | "mp" | "grit" | "restPoints";
+  const tracks: { key: Track; label: string; max?: string }[] = [
+    { key: "hp", label: "HP", max: "hp.max" },
+    { key: "tempHp", label: "Temp HP" },
+    { key: "sp", label: "Stamina", max: "sp.max" },
+    { key: "mp", label: "Mana", max: "mp.max" },
+    { key: "grit", label: "Grit", max: "grit.max" },
+    { key: "restPoints", label: "Rest Points", max: "restPoints.max" },
+  ];
+  let amount = $state("");
+  let confirmRest = $state<string | null>(null);
+  const v = $derived(sheet.values);
+  const hpState = $derived(
+    character.resources.hp <= v.deathThreshold ? "Dead"
+    : character.resources.hp <= 0 ? "Death's Door"
+    : character.resources.hp <= v["hp.wellBloodied"] ? "Well-Bloodied"
+    : character.resources.hp <= v["hp.bloodied"] ? "Bloodied" : "",
+  );
+  function setRes(key: keyof Resources, raw: string) {
+    const n = Number(raw);
+    if (Number.isFinite(n)) onchange({ ...character, resources: { ...character.resources, [key]: Math.trunc(n) } });
+  }
+  const amt = () => Math.max(0, Math.trunc(Number(amount) || 0));
+</script>
+
+<div class="tracks">
+  {#each tracks as t}
+    <div class="track" class:hp={t.key === "hp"}>
+      <span class="lbl">{t.label}</span>
+      <div class="row">
+        {#if editable}<button class="pm" onclick={() => onchange(adjustResource(character, t.key, -1))}>−</button>{/if}
+        <input type="number" value={character.resources[t.key]} disabled={!editable}
+          oninput={(e) => setRes(t.key, e.currentTarget.value)}
+          onblur={(e) => (e.currentTarget.value = String(character.resources[t.key]))} />
+        {#if t.max}<span class="max">/ {v[t.max]}</span>{/if}
+        {#if editable}<button class="pm" onclick={() => onchange(adjustResource(character, t.key, 1))}>+</button>{/if}
+      </div>
+    </div>
+  {/each}
+</div>
+{#if hpState}<p class="hpstate">{hpState}</p>{/if}
+
+{#if editable}
+  <div class="row actions">
+    <input class="amt" type="number" min="0" placeholder="amount" bind:value={amount} />
+    <button onclick={() => { onchange(applyDamage(character, amt())); amount = ""; }}>Damage</button>
+    <button onclick={() => { onchange(applyHealing(character, amt())); amount = ""; }}>Heal</button>
+    <span class="grow"></span>
+    {#each sheet.ruleset.rests as r}
+      {#if confirmRest === r.key}
+        <button class="primary" onclick={() => { onchange(applyRest(character, r.key)); confirmRest = null; }}>Confirm {r.label}</button>
+      {:else}
+        <button onclick={() => (confirmRest = r.key)} title={`Refills: ${r.refill.join(", ")}`}>{r.label}</button>
+      {/if}
+    {/each}
+  </div>
+  {#if confirmRest}
+    {@const r = sheet.ruleset.rests.find((x) => x.key === confirmRest)}
+    <p class="muted small">{r?.label} refills {r?.refill.map((k) => tracks.find((t) => t.key === k)?.label).join(", ")} to max. <button class="link" onclick={() => (confirmRest = null)}>Cancel</button></p>
+  {/if}
+{/if}
+
+<style>
+  .tracks { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .track { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 6px; display: flex; flex-direction: column; gap: 4px; }
+  .lbl { font-size: 11px; color: var(--muted); }
+  .track input { width: 52px; text-align: center; padding: 4px; }
+  .pm { padding: 2px 8px; }
+  .max { color: var(--muted); font-size: 12px; white-space: nowrap; }
+  .hp { border-color: var(--accent); }
+  .hpstate { color: var(--bad); font-weight: 600; margin: 6px 0 0; }
+  .actions { margin-top: 8px; flex-wrap: wrap; }
+  .amt { width: 80px; }
+  .grow { flex: 1; }
+  .small { font-size: 11px; }
+  .link { background: none; border: none; color: var(--accent); padding: 0; }
+</style>

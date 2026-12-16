@@ -119,3 +119,45 @@ describe("layering", () => {
     }
   });
 });
+
+import { applyDamage, applyHealing, adjustResource, applyRest } from "../src/engine/resources";
+import { newEquipment } from "../src/engine/character";
+
+describe("equipment", () => {
+  it("equipped armor and shields add to defenses; unequipped items don't", () => {
+    const armor = { ...newEquipment("armor"), name: "Chain Shirt", pdBonus: 1 };
+    const shield = { ...newEquipment("shield"), name: "Buckler", pdBonus: 1, adBonus: 1, equipped: false };
+    const r = computeSheet(hero({ equipment: [armor, shield] }));
+    expect(r.values.pd).toBe(11);
+    expect(r.values.ad).toBe(13);
+    expect(r.breakdown.pd.parts).toEqual([{ label: "Chain Shirt", value: 1 }]);
+  });
+  it("equipped weapons become attacks", () => {
+    const sword = { ...newEquipment("weapon"), name: "Longsword", damage: "1d8 slashing", attackBonus: 1 };
+    const r = computeSheet(hero({ equipment: [sword] }));
+    expect(r.attacks).toEqual([{ id: sword.id, name: "Longsword", attack: 6, damage: "1d8 slashing" }]);
+  });
+});
+
+describe("resources", () => {
+  const base = () => hero({ resources: { ...hero().resources, hp: 11, tempHp: 3, sp: 0, mp: 0, grit: 0, restPoints: 0 } });
+  it("damage hits temp HP first", () => {
+    const c = applyDamage(base(), 5);
+    expect(c.resources.tempHp).toBe(0);
+    expect(c.resources.hp).toBe(9);
+  });
+  it("healing stops at max HP", () => {
+    expect(applyHealing(applyDamage(base(), 8), 100).resources.hp).toBe(11);
+  });
+  it("adjust clamps to 0..max (HP can go negative)", () => {
+    expect(adjustResource(base(), "grit", 5).resources.grit).toBe(2);
+    expect(adjustResource(base(), "sp", -1).resources.sp).toBe(0);
+    expect(adjustResource(base(), "hp", -20).resources.hp).toBe(-9);
+  });
+  it("rests refill what the ruleset says", () => {
+    const short = applyRest(base(), "short").resources;
+    expect([short.sp, short.mp, short.grit]).toEqual([2, 0, 0]);
+    const long = applyRest(base(), "long").resources;
+    expect([long.sp, long.grit, long.restPoints, long.hp]).toEqual([2, 2, 11, 11]);
+  });
+});

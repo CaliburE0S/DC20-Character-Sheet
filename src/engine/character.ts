@@ -31,11 +31,36 @@ export interface Character {
   modifiers: Modifier[];
   /** Manual overrides by stat key; always win over calculated values. */
   overrides: Record<string, number>;
+  /** Armor, shields and weapons that can be equipped. */
+  equipment: Equipment[];
+  /** Class/ancestry features, talents, maneuvers, spells: free text for now. */
+  features: Feature[];
   /** Free-text inventory slots, in order. Empty strings are trimmed on save. */
   items: string[];
   notes: string;
   /** Fields from other schema/ruleset versions are preserved, never dropped. */
   [extra: string]: unknown;
+}
+
+export interface Equipment {
+  id: string;
+  name: string;
+  kind: "armor" | "shield" | "weapon" | "other";
+  equipped: boolean;
+  /** bonuses entered from the item's stats; applied only while equipped */
+  pdBonus: number;
+  adBonus: number;
+  /** weapons: extra bonus to the attack check, damage dice and type */
+  attackBonus: number;
+  damage: string;
+  notes: string;
+}
+
+export interface Feature {
+  id: string;
+  name: string;
+  source: string;
+  text: string;
 }
 
 export interface Resources {
@@ -74,6 +99,8 @@ export function createCharacter(kind: Character["kind"] = "pc"): Character {
     resources: { ...DEFAULT_RESOURCES },
     modifiers: [],
     overrides: {},
+    equipment: [],
+    features: [],
     items: [],
     notes: "",
   };
@@ -114,6 +141,8 @@ export function normalizeCharacter(raw: unknown): Character {
     resources: { ...DEFAULT_RESOURCES, ...numMap(r.resources) } as Resources,
     modifiers: Array.isArray(r.modifiers) ? r.modifiers.filter(isModifier) : [],
     overrides: numMap(r.overrides),
+    equipment: Array.isArray(r.equipment) ? r.equipment.map(normEquipment).filter((e) => e.id) : [],
+    features: Array.isArray(r.features) ? r.features.map(normFeature).filter((f) => f.id) : [],
     items: Array.isArray(r.items)
       ? r.items.filter((i): i is string => typeof i === "string")
       : [],
@@ -147,4 +176,32 @@ function isModifier(m: unknown): m is Modifier {
     (x.op === "add" || x.op === "set") && typeof x.value === "number" &&
     typeof x.enabled === "boolean" && typeof x.label === "string"
   );
+}
+
+function normEquipment(raw: unknown): Equipment {
+  const e = (raw ?? {}) as Partial<Equipment>;
+  const n = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
+  const kinds = ["armor", "shield", "weapon", "other"];
+  return {
+    ...(e as object),
+    id: typeof e.id === "string" ? e.id : "",
+    name: typeof e.name === "string" ? e.name : "",
+    kind: kinds.includes(e.kind as string) ? (e.kind as Equipment["kind"]) : "other",
+    equipped: !!e.equipped,
+    pdBonus: n(e.pdBonus),
+    adBonus: n(e.adBonus),
+    attackBonus: n(e.attackBonus),
+    damage: typeof e.damage === "string" ? e.damage : "",
+    notes: typeof e.notes === "string" ? e.notes : "",
+  };
+}
+
+function normFeature(raw: unknown): Feature {
+  const f = (raw ?? {}) as Partial<Feature>;
+  const str = (v: unknown) => (typeof v === "string" ? v : "");
+  return { ...(f as object), id: str(f.id), name: str(f.name), source: str(f.source), text: str(f.text) };
+}
+
+export function newEquipment(kind: Equipment["kind"]): Equipment {
+  return { id: newId(), name: "", kind, equipped: true, pdBonus: 0, adBonus: 0, attackBonus: 0, damage: "", notes: "" };
 }

@@ -96,6 +96,15 @@ export const dc20_0_10_5: Ruleset = {
     { group: "Skills", stats: SKILLS.map((s) => ({ key: `skill.${s.key}`, label: s.label })) },
   ],
 
+  // Which resources each rest refills, from the Foundry system's resource
+  // `refresh` defaults (dataModel/fields/actor/resources.mjs). HP is not
+  // refilled automatically by any rest there.
+  rests: [
+    { key: "short", label: "Short Rest", refill: ["sp"] },
+    { key: "long", label: "Long Rest", refill: ["sp", "mp", "grit", "restPoints"] },
+    { key: "full", label: "Full Rest", refill: ["sp", "mp", "grit", "restPoints"] },
+  ],
+
   derive(c, calc) {
     const warnings: string[] = [];
     const level = c.level;

@@ -1,6 +1,6 @@
 // Public entry point of the rules engine. UI code calls computeSheet() and
 // renders the result using the ruleset's layout; it never does rules math.
-import { Calc, type Breakdown } from "./calc";
+import { Calc, type Breakdown, type Modifier } from "./calc";
 import type { Character } from "./character";
 import type { Ruleset } from "./ruleset";
 import { dc20_0_10_5 } from "./rulesets/dc20-0.10.5";
@@ -15,18 +15,42 @@ export interface ComputedSheet {
   values: Record<string, number>;
   breakdown: Record<string, Breakdown>;
   warnings: string[];
+  attacks: Attack[];
 }
 
 export function getRuleset(id: string): Ruleset {
   return RULESETS[id] ?? RULESETS[LATEST_RULESET];
 }
 
+/** Equipped gear becomes ordinary modifiers, labeled with the item name. */
+export function equipmentModifiers(c: Character): Modifier[] {
+  const out: Modifier[] = [];
+  for (const e of c.equipment) {
+    if (!e.equipped) continue;
+    const label = e.name || e.kind;
+    if (e.pdBonus) out.push({ id: `eq-${e.id}-pd`, label, target: "pd", op: "add", value: e.pdBonus, enabled: true });
+    if (e.adBonus) out.push({ id: `eq-${e.id}-ad`, label, target: "ad", op: "add", value: e.adBonus, enabled: true });
+  }
+  return out;
+}
+
+export interface Attack {
+  id: string;
+  name: string;
+  /** total modifier for the attack check */
+  attack: number;
+  damage: string;
+}
+
 export function computeSheet(c: Character): ComputedSheet {
   const ruleset = getRuleset(c.ruleset);
-  const calc = new Calc(c.modifiers, c.overrides);
+  const calc = new Calc([...equipmentModifiers(c), ...c.modifiers], c.overrides);
   const warnings = ruleset.derive(c, calc);
   if (!RULESETS[c.ruleset]) warnings.unshift(`Unknown ruleset "${c.ruleset}", showing ${ruleset.label}.`);
-  return { ruleset, values: calc.values, breakdown: calc.breakdown, warnings };
+  const attacks: Attack[] = c.equipment
+    .filter((e) => e.kind === "weapon" && e.equipped)
+    .map((e) => ({ id: e.id, name: e.name || "Weapon", attack: calc.values.attack + e.attackBonus, damage: e.damage }));
+  return { ruleset, values: calc.values, breakdown: calc.breakdown, warnings, attacks };
 }
 
 export type { Modifier, Breakdown } from "./calc";

@@ -4,16 +4,23 @@
   import ItemSlots from "./ItemSlots.svelte";
   import StatTile from "./StatTile.svelte";
   import ModifierList from "./ModifierList.svelte";
+  import ResourcePanel from "./ResourcePanel.svelte";
+  import EquipmentList from "./EquipmentList.svelte";
+  import FeatureList from "./FeatureList.svelte";
+  import type { RollRequest } from "./roll";
 
-  let { character, editable, onchange }: {
+  let { character, editable, onchange, onroll }: {
     character: Character;
     editable: boolean;
     onchange: (c: Character) => void;
+    onroll?: (r: RollRequest) => void;
   } = $props();
 
   // All rules math happens in the engine; this component only displays it.
   const sheet = $derived(computeSheet(character));
   const rs = $derived(sheet.ruleset);
+  const TABS = ["Main", "Skills", "Features", "Modifiers", "Gear"] as const;
+  let tab = $state<(typeof TABS)[number]>("Main");
 
   function set<K extends keyof Character>(key: K, value: Character[K]) {
     onchange({ ...character, [key]: value });
@@ -27,24 +34,18 @@
     const n = int(raw); if (n === null) return;
     onchange({ ...character, resources: { ...character.resources, [key]: n } });
   }
-  function setSkill(key: string, mastery: number) {
-    onchange({ ...character, skills: { ...character.skills, [key]: mastery } });
-  }
   function setOverride(key: string, value: number | null) {
     const o = { ...character.overrides };
     if (value === null) delete o[key]; else o[key] = value;
     onchange({ ...character, overrides: o });
   }
-  const groups = $derived(rs.layout.filter((g) => g.group !== "Skills" && g.group !== "Resources"));
-  const resourceTracks: { key: keyof Resources; label: string; max?: string }[] = [
-    { key: "hp", label: "HP", max: "hp.max" },
-    { key: "tempHp", label: "Temp HP" },
-    { key: "sp", label: "Stamina", max: "sp.max" },
-    { key: "mp", label: "Mana", max: "mp.max" },
-    { key: "grit", label: "Grit", max: "grit.max" },
-    { key: "restPoints", label: "Rest Points", max: "restPoints.max" },
-  ];
+  const stats = (group: string) => rs.layout.find((g) => g.group === group)?.stats ?? [];
+  const mainGroups = $derived(rs.layout.filter((g) => !["Skills", "Resources"].includes(g.group)));
+  // Which stats can be rolled with a d20 (checks and saves; not defenses or maxima).
+  const rollable = (key: string) => /^(save\.|skill\.|attr\.)/.test(key) || ["initiative", "attack"].includes(key);
   const MASTERY = ["—", "Novice", "Adept", "Expert", "Master", "Grandmaster"];
+  const sign = (n: number) => (n >= 0 ? `+${n}` : `${n}`);
+  const roll = (label: string, modifier: number) => onroll?.({ kind: "check", label: `${character.name}: ${label}`, modifier });
 </script>
 
 <section>
@@ -53,95 +54,132 @@
     <label>Ancestry<input value={character.ancestry} disabled={!editable} oninput={(e) => set("ancestry", e.currentTarget.value)} /></label>
     <label>Class<input value={character.className} disabled={!editable} oninput={(e) => set("className", e.currentTarget.value)} /></label>
     <label>Level<input type="number" min="0" max="20" value={character.level} disabled={!editable}
-      oninput={(e) => { const n = int(e.currentTarget.value); if (n !== null) set("level", n); }} onblur={(e) => (e.currentTarget.value = String(character.level))} /></label>
+      oninput={(e) => { const n = int(e.currentTarget.value); if (n !== null) set("level", n); }}
+      onblur={(e) => (e.currentTarget.value = String(character.level))} /></label>
   </div>
 
   {#if sheet.warnings.length}
     <ul class="warnings">{#each sheet.warnings as w}<li>{w}</li>{/each}</ul>
   {/if}
 
-  <h2>Attributes</h2>
-  <div class="attrs">
-    {#each rs.attributes as a}
-      {@const final = sheet.values[`attr.${a.key}`]}
-      <label class="attr">
-        <span>{a.label}</span>
-        <input type="number" value={character.attributes[a.key as AttributeKey]} disabled={!editable} oninput={(e) => setAttr(a.key, e.currentTarget.value)} onblur={(e) => (e.currentTarget.value = String(character.attributes[a.key as AttributeKey]))} />
-        {#if final !== character.attributes[a.key as AttributeKey]}<span class="final">→ {final}</span>{/if}
-      </label>
-    {/each}
-  </div>
+  <nav class="subtabs">
+    {#each TABS as t}<button class:active={tab === t} onclick={() => (tab = t)}>{t}</button>{/each}
+  </nav>
 
-  {#each groups as g}
-    <h2>{g.group}</h2>
-    <div class="tiles">
-      {#each g.stats as s}
-        <StatTile label={s.label} b={sheet.breakdown[s.key]} {editable} onoverride={(v) => setOverride(s.key, v)} />
+  {#if tab === "Main"}
+    <h2>Attributes</h2>
+    <div class="attrs">
+      {#each rs.attributes as a}
+        {@const final = sheet.values[`attr.${a.key}`]}
+        <div class="attr">
+          <span class="lbl">{a.label}</span>
+          <input type="number" value={character.attributes[a.key as AttributeKey]} disabled={!editable}
+            oninput={(e) => setAttr(a.key, e.currentTarget.value)}
+            onblur={(e) => (e.currentTarget.value = String(character.attributes[a.key as AttributeKey]))} />
+          {#if final !== character.attributes[a.key as AttributeKey]}<span class="final">→ {final}</span>{/if}
+          {#if onroll}<button class="die" title="Roll {a.label} check" onclick={() => roll(`${a.label} check`, final)}>🎲 {sign(final)}</button>{/if}
+        </div>
       {/each}
     </div>
-  {/each}
 
-  <h2>Resources</h2>
-  <div class="tiles">
-    {#each rs.layout.find((g) => g.group === "Resources")?.stats ?? [] as s}
-      <StatTile label={s.label} b={sheet.breakdown[s.key]} {editable} onoverride={(v) => setOverride(s.key, v)} />
-    {/each}
-  </div>
-  <div class="tracks">
-    {#each resourceTracks as t}
-      <label class="track">
-        <span>{t.label}</span>
-        <span class="row"><input type="number" value={character.resources[t.key]} disabled={!editable} oninput={(e) => setRes(t.key, e.currentTarget.value)} onblur={(e) => (e.currentTarget.value = String(character.resources[t.key]))} />
-        {#if t.max}<span class="muted">/ {sheet.values[t.max]}</span>{/if}</span>
-      </label>
-    {/each}
-  </div>
-  <div class="tracks base">
-    <label class="track"><span>HP from class & ancestry</span><input type="number" value={character.resources.hpBase} disabled={!editable} oninput={(e) => setRes("hpBase", e.currentTarget.value)} onblur={(e) => (e.currentTarget.value = String(character.resources.hpBase))} /></label>
-    <label class="track"><span>Stamina from class</span><input type="number" value={character.resources.spBase} disabled={!editable} oninput={(e) => setRes("spBase", e.currentTarget.value)} onblur={(e) => (e.currentTarget.value = String(character.resources.spBase))} /></label>
-    <label class="track"><span>Mana from class</span><input type="number" value={character.resources.mpBase} disabled={!editable} oninput={(e) => setRes("mpBase", e.currentTarget.value)} onblur={(e) => (e.currentTarget.value = String(character.resources.mpBase))} /></label>
-  </div>
+    <h2>Resources</h2>
+    <ResourcePanel {character} {sheet} {editable} {onchange} />
 
-  <h2>Skills</h2>
-  <div class="skills">
-    {#each rs.skills as s}
-      <div class="skill row">
-        <span class="grow">{s.label} <span class="muted">({s.attribute === "prime" ? "Prime" : s.attribute.toUpperCase()})</span></span>
-        <select value={character.skills[s.key] ?? 0} disabled={!editable} onchange={(e) => setSkill(s.key, Number(e.currentTarget.value))}>
-          {#each MASTERY as m, i}<option value={i}>{m}</option>{/each}
-        </select>
-        <span class="skillval" class:ov={sheet.breakdown[`skill.${s.key}`]?.override !== undefined}>{sheet.values[`skill.${s.key}`] >= 0 ? "+" : ""}{sheet.values[`skill.${s.key}`]}</span>
+    {#each mainGroups as g}
+      <h2>{g.group}</h2>
+      <div class="tiles">
+        {#each g.stats as s}
+          <StatTile label={s.label} b={sheet.breakdown[s.key]} {editable} onoverride={(v) => setOverride(s.key, v)}
+            onroll={onroll && rollable(s.key) ? () => roll(s.label + (s.key.startsWith("save.") ? " save" : ""), sheet.values[s.key]) : undefined} />
+        {/each}
       </div>
     {/each}
-  </div>
 
-  <h2>Modifiers</h2>
-  <ModifierList modifiers={character.modifiers} ruleset={rs} {editable} onchange={(m) => set("modifiers", m)} />
+    <details class="derived">
+      <summary>Maximums and thresholds</summary>
+      <div class="tiles">
+        {#each stats("Resources") as s}
+          <StatTile label={s.label} b={sheet.breakdown[s.key]} {editable} onoverride={(v) => setOverride(s.key, v)} />
+        {/each}
+      </div>
+      <div class="bases">
+        <label>HP from class & ancestry<input type="number" value={character.resources.hpBase} disabled={!editable} oninput={(e) => setRes("hpBase", e.currentTarget.value)} onblur={(e) => (e.currentTarget.value = String(character.resources.hpBase))} /></label>
+        <label>Stamina from class<input type="number" value={character.resources.spBase} disabled={!editable} oninput={(e) => setRes("spBase", e.currentTarget.value)} onblur={(e) => (e.currentTarget.value = String(character.resources.spBase))} /></label>
+        <label>Mana from class<input type="number" value={character.resources.mpBase} disabled={!editable} oninput={(e) => setRes("mpBase", e.currentTarget.value)} onblur={(e) => (e.currentTarget.value = String(character.resources.mpBase))} /></label>
+      </div>
+    </details>
+  {:else if tab === "Skills"}
+    <div class="skills">
+      {#each rs.skills as s}
+        {@const val = sheet.values[`skill.${s.key}`]}
+        <div class="skill row">
+          <span class="grow">{s.label} <span class="muted">({s.attribute === "prime" ? "Prime" : s.attribute.toUpperCase()})</span></span>
+          <select value={character.skills[s.key] ?? 0} disabled={!editable}
+            onchange={(e) => set("skills", { ...character.skills, [s.key]: Number(e.currentTarget.value) })}>
+            {#each MASTERY as m, i}<option value={i}>{m}</option>{/each}
+          </select>
+          {#if onroll}
+            <button class="skillval" class:ov={sheet.breakdown[`skill.${s.key}`]?.override !== undefined} title="Roll {s.label}" onclick={() => roll(s.label, val)}>{sign(val)}</button>
+          {:else}
+            <span class="skillval" class:ov={sheet.breakdown[`skill.${s.key}`]?.override !== undefined}>{sign(val)}</span>
+          {/if}
+        </div>
+      {/each}
+    </div>
+    <p class="muted small">To add a bonus to a skill, use the Modifiers tab.</p>
+  {:else if tab === "Features"}
+    <FeatureList features={character.features} {editable} onchange={(f) => set("features", f)} />
+    <h2>Notes</h2>
+    <textarea rows="5" value={character.notes} disabled={!editable} oninput={(e) => set("notes", e.currentTarget.value)}></textarea>
+  {:else if tab === "Modifiers"}
+    <p class="muted small">Bonuses and penalties from items, features or homebrew. They flow into everything calculated from the stat.</p>
+    <ModifierList modifiers={character.modifiers} ruleset={rs} {editable} onchange={(m) => set("modifiers", m)} />
+  {:else if tab === "Gear"}
+    {#if sheet.attacks.length}
+      <h2>Attacks</h2>
+      {#each sheet.attacks as a (a.id)}
+        <div class="attack row">
+          <span class="grow"><b>{a.name}</b> <span class="muted">{a.damage}</span></span>
+          {#if onroll}
+            <button onclick={() => roll(`${a.name} attack`, a.attack)}>Attack {sign(a.attack)}</button>
+            {#if a.damage}<button onclick={() => onroll?.({ kind: "damage", label: `${character.name}: ${a.name} damage`, formula: a.damage })}>Damage</button>{/if}
+          {:else}
+            <span>Attack {sign(a.attack)}</span>
+          {/if}
+        </div>
+      {/each}
+    {/if}
+    <h2>Equipped</h2>
+    <EquipmentList equipment={character.equipment} {editable} onchange={(e) => set("equipment", e)} />
+    <h2>Items</h2>
+    <ItemSlots items={character.items} {editable} onchange={(items) => set("items", items)} />
+  {/if}
 
-  <h2>Notes</h2>
-  <textarea rows="3" value={character.notes} disabled={!editable} oninput={(e) => set("notes", e.currentTarget.value)}></textarea>
-
-  <h2>Items</h2>
-  <ItemSlots items={character.items} {editable} onchange={(items) => set("items", items)} />
-  <p class="muted small">Rules: {rs.label}. Click any number to see how it's calculated or to override it.</p>
+  <p class="muted small">Rules: {rs.label}. Click a number to see how it's calculated or to override it.</p>
 </section>
 
 <style>
   label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--muted); }
   .grid3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
   .wide { grid-column: span 3; }
+  .subtabs { display: flex; gap: 4px; margin: 12px 0 4px; border-bottom: 1px solid var(--line); }
+  .subtabs button { border: none; border-bottom: 2px solid transparent; border-radius: 0; background: none; color: var(--muted); padding: 6px 8px; }
+  .subtabs button.active { color: var(--text); border-bottom-color: var(--accent); }
   .attrs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
-  .attr { align-items: center; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 8px; }
+  .attr { display: flex; flex-direction: column; align-items: center; gap: 4px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 8px; }
+  .attr .lbl { font-size: 12px; color: var(--muted); }
   .attr input { text-align: center; font-size: 18px; font-weight: 600; }
-  .final { color: var(--accent); font-weight: 600; }
+  .die { font-size: 12px; padding: 2px 6px; width: 100%; }
+  .final { color: var(--accent); font-weight: 600; font-size: 12px; }
   .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 6px; }
-  .tracks { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 8px; }
-  .track input { width: 70px; }
-  .base { opacity: 0.85; }
-  .skills { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 12px; }
-  .skill select { width: 108px; }
-  .skillval { width: 32px; text-align: right; font-weight: 600; }
+  .derived { margin-top: 14px; }
+  .derived summary { cursor: pointer; color: var(--muted); margin-bottom: 8px; }
+  .bases { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 8px; }
+  .skills { display: flex; flex-direction: column; gap: 4px; }
+  .skill select { width: 130px; }
+  .skillval { min-width: 44px; text-align: center; font-weight: 600; }
   .skillval.ov { color: var(--warn); }
+  .attack { padding: 6px 0; border-bottom: 1px solid var(--line); }
   .grow { flex: 1; font-size: 13px; }
   .warnings { color: var(--warn); font-size: 12px; margin: 8px 0; padding-left: 18px; }
   .small { font-size: 11px; margin-top: 12px; }
