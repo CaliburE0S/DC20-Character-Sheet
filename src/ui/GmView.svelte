@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { CharacterStore, StoreState } from "../storage/store";
   import { decodeCharacter, type StoredRecord } from "../storage/record";
-  import { download, toExportFile } from "../storage/files";
+  import { download, fromExportFile, toExportFile } from "../storage/files";
   import { ROOM_LIMIT_BYTES } from "../obr/room";
 
   let { store, data, onopen }: {
@@ -22,6 +22,22 @@
     try { return decodeCharacter(r.data).name; } catch { return "(unreadable)"; }
   }
   const stamp = () => new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-");
+  let fileInput: HTMLInputElement | undefined = $state();
+  let importMsg = $state("");
+  // Restores every character in a backup file (keeps each original owner).
+  async function restoreFile(e: Event) {
+    const input = e.currentTarget as HTMLInputElement;
+    const f = input.files?.[0];
+    input.value = "";
+    if (!f) return;
+    try {
+      const recs = fromExportFile(await f.text());
+      for (const r of recs) store.restore(r);
+      importMsg = `Restored ${recs.length} character(s).`;
+    } catch (err) {
+      importMsg = `Restore failed: ${(err as Error).message}`;
+    }
+  }
   function backupAll() {
     const merged: Record<string, StoredRecord> = { ...latest, ...data.records };
     download(`dc20-party-backup-${stamp()}.json`, toExportFile(Object.values(merged)));
@@ -33,7 +49,12 @@
   <div class="meter"><div class="fill" class:warn={pct >= 70} class:bad={pct >= 90} style:width="{Math.min(pct, 100)}%"></div></div>
   <p class="muted">{(data.roomBytes / 1024).toFixed(1)} kB of 16 kB used ({pct}%). This limit is shared with every extension in the room.</p>
 
-  <div class="row"><button class="primary" onclick={backupAll}>Back up everything</button></div>
+  <div class="row">
+    <button class="primary" onclick={backupAll}>Back up everything</button>
+    <button onclick={() => fileInput?.click()}>Restore from backup file</button>
+  </div>
+  {#if importMsg}<p class="muted">{importMsg}</p>{/if}
+  <input type="file" accept="application/json,.json" hidden bind:this={fileInput} onchange={restoreFile} />
 
   <h2>Party</h2>
   {#each all as r (r.id)}

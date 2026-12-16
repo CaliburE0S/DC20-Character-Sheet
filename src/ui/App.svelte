@@ -2,19 +2,31 @@
   import { onDestroy } from "svelte";
   import { getContext, type Context } from "../obr/context";
   import { CharacterStore, type StoreState } from "../storage/store";
-  import { createCharacter, type Character } from "../engine/character";
+  import { createCharacter } from "../engine/character";
+  import { decodeCharacter } from "../storage/record";
   import { download, fromExportFile, safeFileName, toExportFile } from "../storage/files";
   import Sheet from "./Sheet.svelte";
   import GmView from "./GmView.svelte";
 
+  // One character per player. The GM also gets a Party tab to view, back up
+  // and restore everyone's sheets.
   let ctx = $state<Context | null>(null);
   let store = $state<CharacterStore | null>(null);
   let st = $state<StoreState | null>(null);
-  let selectedId = $state<string | null>(null);
-  let tab = $state<"sheet" | "gm">("sheet");
+  let tab = $state<"mine" | "party">("mine");
+  /** Sheet the GM opened from the Party tab (null = party list). */
+  let viewingId = $state<string | null>(null);
   let confirmDelete = $state(false);
   let error = $state("");
   let fileInput: HTMLInputElement | undefined = $state();
+
+  /** My character: if older tests left several, use the most recently saved one. */
+  const myId = $derived.by(() => {
+    if (!st || !ctx) return null;
+    const mine = Object.values(st.records).filter((r) => r.ownerId === ctx!.me.id);
+    mine.sort((a, b) => b.updatedAt - a.updatedAt);
+    return mine[0]?.id ?? null;
+  });
 
   let unsub: (() => void) | undefined;
   getContext()
@@ -24,7 +36,10 @@
       unsub = s.subscribe((v) => (st = v));
       await s.init();
       store = s;
-      selectedId = mine()[0]?.id ?? null;
+      // First time in this room: create the player's character automatically.
+      if (!Object.values(s.state.records).some((r) => r.ownerId === c.me.id)) {
+        s.save({ ...createCharacter("pc"), name: c.me.isGM ? "GM character" : c.me.name });
+      }
       // Don't lose a pending room save if the panel is closed.
       window.addEventListener("pagehide", () => void s.flush());
       document.addEventListener("visibilitychange", () => { if (document.hidden) void s.flush(); });
@@ -32,48 +47,39 @@
     .catch((e) => (error = String(e?.message ?? e)));
   onDestroy(() => { unsub?.(); store?.dispose(); });
 
-  function mine() {
-    if (!st || !ctx) return [];
-    return Object.values(st.records).filter((r) => r.ownerId === ctx!.me.id);
-  }
-  const myRecords = $derived(st && ctx ? Object.values(st.records).filter((r) => r.ownerId === ctx!.me.id) : []);
-  const selected: Character | null = $derived(st && store && selectedId ? store.character(selectedId) : null);
-  const selectedRec = $derived(st && selectedId ? st.records[selectedId] : undefined);
-  const editable = $derived(!!(store && selectedId && st && store.canEdit(selectedId)));
+  const shownId = $derived(tab === "mine" ? myId : viewingId);
+  const shown = $derived(st && store && shownId ? store.character(shownId) : null);
+  const editable = $derived(!!(store && shownId && st && store.canEdit(shownId)));
 
-  function nameOf(id: string) {
-    return store?.character(id)?.name ?? "?";
+  function exportShown() {
+    const rec = shownId && st ? st.records[shownId] : undefined;
+    if (rec && shown) download(`${safeFileName(shown.name)}.json`, toExportFile([rec]));
   }
-  function newCharacter() {
-    if (!store) return;
-    const c = createCharacter("pc");
-    store.save(c);
-    selectedId = c.id;
-    tab = "sheet";
-  }
-  function exportSelected() {
-    if (selectedRec && selected) download(`${safeFileName(selected.name)}.json`, toExportFile([selectedRec]));
-  }
-  async function importFile(e: Event) {
-    const f = (e.currentTarget as HTMLInputElement).files?.[0];
-    if (!f || !store) return;
+
+  // Importing on a sheet replaces that sheet's contents (it never adds a
+  // second character). The previous version stays in the GM's backups.
+  async function importIntoShown(e: Event) {
+    const input = e.currentTarget as HTMLInputElement;
+    const f = input.files?.[0];
+    input.value = "";
+    if (!f || !store || !shownId) return;
     try {
       const recs = fromExportFile(await f.text());
-      for (const r of recs) store.restore(r);
-      selectedId = recs[0]?.id ?? selectedId;
-      tab = "sheet";
+      if (!recs.length) throw new Error("The file has no characters.");
+      store.save({ ...decodeCharacter(recs[0].data), id: shownId });
       error = "";
     } catch (err) {
       error = `Import failed: ${(err as Error).message}`;
     }
-    (e.currentTarget as HTMLInputElement).value = "";
   }
-  async function deleteSelected() {
-    if (!store || !selectedId) return;
-    await store.remove(selectedId);
+
+  async function deleteViewed() {
+    if (!store || !viewingId) return;
+    await store.remove(viewingId);
     confirmDelete = false;
-    selectedId = mine()[0]?.id ?? null;
+    viewingId = null;
   }
+
   const statusText: Record<string, string> = {
     saved: "Saved to room",
     saving: "Saving…",
@@ -87,58 +93,55 @@
   {#if !store || !st || !ctx}
     <p class="muted">Loading…</p>
   {:else}
-    <header class="row">
-      <select bind:value={selectedId} onchange={() => { tab = "sheet"; confirmDelete = false; }}>
-        {#if selectedId && !myRecords.some((r) => r.id === selectedId)}
-          <option value={selectedId}>{nameOf(selectedId)} (viewing)</option>
-        {/if}
-        {#each myRecords as r (r.id)}<option value={r.id}>{nameOf(r.id)}</option>{/each}
-        {#if !myRecords.length && !selectedId}<option value={null}>No characters yet</option>{/if}
-      </select>
-      <button onclick={newCharacter}>New</button>
-      {#if ctx.me.isGM}
-        <button class:primary={tab === "gm"} onclick={() => (tab = tab === "gm" ? "sheet" : "gm")}>GM</button>
-      {/if}
-    </header>
+    {#if ctx.me.isGM}
+      <nav class="tabs">
+        <button class:active={tab === "mine"} onclick={() => { tab = "mine"; confirmDelete = false; }}>My sheet</button>
+        <button class:active={tab === "party"} onclick={() => { tab = "party"; viewingId = null; confirmDelete = false; }}>Party</button>
+      </nav>
+    {/if}
     <div class="status row">
       <span class="dot {st.status}"></span>
       <span class="muted">{statusText[st.status]}</span>
       {#if st.message}<span class="warn">{st.message}</span>{/if}
     </div>
 
-    {#if tab === "gm" && ctx.me.isGM}
-      <GmView {store} data={st} onopen={(id) => { selectedId = id; tab = "sheet"; }} />
-    {:else if selected}
-      <Sheet character={selected} {editable} onchange={(c) => store!.save(c)} />
-      <footer class="row">
-        <button onclick={exportSelected}>Export JSON</button>
-        <button onclick={() => fileInput?.click()}>Import JSON</button>
-        <span class="grow"></span>
-        {#if editable}
+    {#if tab === "party" && !viewingId}
+      <GmView {store} data={st} onopen={(id) => (viewingId = id)} />
+    {:else if shown}
+      {#if tab === "party"}
+        <div class="row back">
+          <button onclick={() => { viewingId = null; confirmDelete = false; }}>← Back to party</button>
+          <span class="grow"></span>
           {#if confirmDelete}
-            <span class="muted">Delete for good?</span>
-            <button class="danger" onclick={deleteSelected}>Yes, delete</button>
+            <span class="muted">Delete this character?</span>
+            <button class="danger" onclick={deleteViewed}>Yes, delete</button>
             <button onclick={() => (confirmDelete = false)}>Cancel</button>
           {:else}
             <button class="danger" onclick={() => (confirmDelete = true)}>Delete</button>
           {/if}
-        {/if}
+        </div>
+      {/if}
+      <Sheet character={shown} {editable} onchange={(c) => store!.save(c)} />
+      <footer class="row">
+        <button onclick={exportShown}>Export JSON</button>
+        {#if editable}<button onclick={() => fileInput?.click()}>Import JSON</button>{/if}
       </footer>
     {:else}
-      <p class="muted">Create a character with <b>New</b>, or import a JSON file.</p>
-      <button onclick={() => fileInput?.click()}>Import JSON</button>
+      <p class="muted">Loading sheet…</p>
     {/if}
-    <input type="file" accept="application/json,.json" hidden bind:this={fileInput} onchange={importFile} />
+    <input type="file" accept="application/json,.json" hidden bind:this={fileInput} onchange={importIntoShown} />
   {/if}
 </main>
 
 <style>
   main { padding: 12px; }
-  header select { flex: 1; }
-  .status { margin: 6px 0 4px; font-size: 12px; }
+  .tabs { display: flex; gap: 6px; margin-bottom: 6px; }
+  .tabs button { flex: 1; }
+  .tabs button.active { background: var(--accent); color: #1b1530; border-color: var(--accent); }
+  .back { margin-bottom: 8px; }
+  .status { margin: 4px 0 6px; font-size: 12px; }
   .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--good); }
-  .dot.saving { background: var(--warn); }
-  .dot.local-only { background: var(--warn); }
+  .dot.saving, .dot.local-only { background: var(--warn); }
   .dot.error { background: var(--bad); }
   .warn { color: var(--warn); }
   .err { color: var(--bad); }
