@@ -1,0 +1,153 @@
+// DC20 Beta 0.10.5, PRELIMINARY ruleset.
+//
+// Fundamentals only, enough to build and test the sheet. Full rules
+// (classes, ancestries, trades, conditions, equipment properties) are
+// deliberately deferred to the 0.11 ruleset.
+//
+// Formulas are ported from the DC20 Foundry VTT system
+// (https://github.com/pazindorb/dc20rpg, MIT, (c) 2024 Patryk Błoniarz),
+// mainly module/documents/actor/actor-calculations.mjs, actor-copyItemData.mjs
+// and module/settings/skillConfig.mjs, and were cross-checked against
+// CharKeeper's DC20 0.10.5 implementation (formulas only, no code copied).
+
+import type { Ruleset } from "../../ruleset";
+
+const ATTRS = [
+  { key: "mig", label: "Might" },
+  { key: "agi", label: "Agility" },
+  { key: "cha", label: "Charisma" },
+  { key: "int", label: "Intelligence" },
+];
+
+// Base attribute per skill (skillConfig.mjs). "prime" = Prime Modifier.
+const SKILLS = [
+  { key: "awa", label: "Awareness", attribute: "prime" },
+  { key: "ath", label: "Athletics", attribute: "mig" },
+  { key: "inm", label: "Intimidation", attribute: "mig" },
+  { key: "acr", label: "Acrobatics", attribute: "agi" },
+  { key: "tri", label: "Trickery", attribute: "agi" },
+  { key: "ste", label: "Stealth", attribute: "agi" },
+  { key: "inv", label: "Investigation", attribute: "int" },
+  { key: "med", label: "Medicine", attribute: "int" },
+  { key: "sur", label: "Survival", attribute: "int" },
+  { key: "ani", label: "Animal", attribute: "cha" },
+  { key: "ins", label: "Insight", attribute: "cha" },
+  { key: "inf", label: "Influence", attribute: "cha" },
+];
+
+const MAX_MASTERY = 5; // Grandmaster
+
+export const dc20_0_10_5: Ruleset = {
+  id: "dc20-0.10.5",
+  label: "DC20 Beta 0.10.5 (preliminary)",
+  attributes: ATTRS,
+  skills: SKILLS,
+  layout: [
+    {
+      group: "Core",
+      stats: [
+        { key: "prime", label: "Prime" },
+        { key: "cm", label: "Combat Mastery" },
+        { key: "initiative", label: "Initiative" },
+        { key: "attack", label: "Attack / Spell Check" },
+        { key: "saveDC", label: "Save DC" },
+      ],
+    },
+    {
+      group: "Saves",
+      stats: [
+        ...ATTRS.map((a) => ({ key: `save.${a.key}`, label: a.label })),
+        { key: "save.physical", label: "Physical" },
+        { key: "save.mental", label: "Mental" },
+      ],
+    },
+    {
+      group: "Defenses",
+      stats: [
+        { key: "pd", label: "Precision Defense" },
+        { key: "pd.heavy", label: "PD Heavy" },
+        { key: "pd.brutal", label: "PD Brutal" },
+        { key: "ad", label: "Area Defense" },
+        { key: "ad.heavy", label: "AD Heavy" },
+        { key: "ad.brutal", label: "AD Brutal" },
+      ],
+    },
+    {
+      group: "Resources",
+      stats: [
+        { key: "hp.max", label: "Max HP" },
+        { key: "hp.bloodied", label: "Bloodied at" },
+        { key: "hp.wellBloodied", label: "Well-Bloodied at" },
+        { key: "deathThreshold", label: "Death's Door" },
+        { key: "sp.max", label: "Max Stamina" },
+        { key: "mp.max", label: "Max Mana" },
+        { key: "spendLimit", label: "SP/MP spend limit" },
+        { key: "grit.max", label: "Max Grit" },
+        { key: "restPoints.max", label: "Max Rest Points" },
+      ],
+    },
+    {
+      group: "Movement",
+      stats: [
+        { key: "speed", label: "Speed" },
+        { key: "jump", label: "Jump" },
+      ],
+    },
+    { group: "Skills", stats: SKILLS.map((s) => ({ key: `skill.${s.key}`, label: s.label })) },
+  ],
+
+  derive(c, calc) {
+    const warnings: string[] = [];
+    const level = c.level;
+
+    // Attributes: characters can't go below -2.
+    for (const a of ATTRS) calc.stat(`attr.${a.key}`, Math.max(c.attributes[a.key as keyof typeof c.attributes] ?? 0, -2));
+    const attr = (k: string) => calc.get(`attr.${k}`);
+
+    const cm = calc.stat("cm", Math.ceil(level / 2));
+    const prime = calc.stat("prime", Math.max(...ATTRS.map((a) => attr(a.key))));
+
+    // Saves: attribute + Combat Mastery (save mastery is on by default for characters).
+    for (const a of ATTRS) calc.stat(`save.${a.key}`, attr(a.key) + cm);
+    calc.stat("save.physical", Math.max(calc.get("save.mig"), calc.get("save.agi")));
+    calc.stat("save.mental", Math.max(calc.get("save.int"), calc.get("save.cha")));
+
+    calc.stat("initiative", attr("agi") + cm);
+    calc.stat("attack", prime + cm);
+    calc.stat("saveDC", 10 + prime + cm);
+
+    // Defenses: standard formulas, then Heavy/Brutal thresholds.
+    const pd = calc.stat("pd", 8 + cm + attr("agi") + attr("int"));
+    calc.stat("pd.heavy", pd + 5);
+    calc.stat("pd.brutal", pd + 10);
+    const ad = calc.stat("ad", 8 + cm + attr("mig") + attr("cha"));
+    calc.stat("ad.heavy", ad + 5);
+    calc.stat("ad.brutal", ad + 10);
+
+    // Resources. Class/ancestry contributions are entered manually until the
+    // class progression data is added with the 0.11 ruleset.
+    const r = c.resources;
+    const hpMax = calc.stat("hp.max", r.hpBase + attr("mig"));
+    calc.stat("hp.bloodied", Math.floor(hpMax / 2));
+    calc.stat("hp.wellBloodied", Math.floor(hpMax / 4));
+    calc.stat("deathThreshold", -(prime + cm));
+    calc.stat("sp.max", r.spBase);
+    calc.stat("mp.max", r.mpBase);
+    calc.stat("spendLimit", cm);
+    calc.stat("grit.max", 2 + attr("cha"));
+    calc.stat("restPoints.max", hpMax);
+
+    calc.stat("speed", 5);
+    calc.stat("jump", Math.max(attr("agi"), 1));
+
+    // Skills: attribute + 2 x mastery. Mastery cap rises every 5 levels.
+    const masteryLimit = Math.min(1 + Math.floor(level / 5), MAX_MASTERY);
+    for (const s of SKILLS) {
+      const mastery = c.skills[s.key] ?? 0;
+      if (mastery > masteryLimit) warnings.push(`${s.label} mastery ${mastery} is above the level ${level} limit of ${masteryLimit}.`);
+      const base = s.attribute === "prime" ? prime : attr(s.attribute);
+      calc.stat(`skill.${s.key}`, base + 2 * mastery);
+    }
+    return warnings;
+  },
+};

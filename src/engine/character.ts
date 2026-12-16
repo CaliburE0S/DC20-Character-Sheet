@@ -6,6 +6,7 @@
 // (added in chunk 2). The UI and Owlbear code must not hard-code rules.
 
 import { CURRENT_SCHEMA, migrateSchema } from "./migrations";
+import type { Modifier } from "./calc";
 
 export { CURRENT_SCHEMA };
 export const DEFAULT_RULESET = "dc20-0.10.5";
@@ -23,12 +24,36 @@ export interface Character {
   ancestry: string;
   className: string;
   attributes: Record<AttributeKey, number>;
+  /** Skill mastery level by skill key (0 = untrained). */
+  skills: Record<string, number>;
+  resources: Resources;
+  /** Bonuses/penalties from items, features or homebrew. */
+  modifiers: Modifier[];
+  /** Manual overrides by stat key; always win over calculated values. */
+  overrides: Record<string, number>;
   /** Free-text inventory slots, in order. Empty strings are trimmed on save. */
   items: string[];
   notes: string;
   /** Fields from other schema/ruleset versions are preserved, never dropped. */
   [extra: string]: unknown;
 }
+
+export interface Resources {
+  /** class/ancestry contributions entered by hand until class data exists */
+  hpBase: number;
+  spBase: number;
+  mpBase: number;
+  hp: number;
+  tempHp: number;
+  sp: number;
+  mp: number;
+  grit: number;
+  restPoints: number;
+}
+
+export const DEFAULT_RESOURCES: Resources = {
+  hpBase: 0, spBase: 0, mpBase: 0, hp: 0, tempHp: 0, sp: 0, mp: 0, grit: 0, restPoints: 0,
+};
 
 export function newId(): string {
   return crypto.randomUUID().replace(/-/g, "").slice(0, 12);
@@ -45,6 +70,10 @@ export function createCharacter(kind: Character["kind"] = "pc"): Character {
     ancestry: "",
     className: "",
     attributes: { mig: 0, agi: 0, cha: 0, int: 0 },
+    skills: {},
+    resources: { ...DEFAULT_RESOURCES },
+    modifiers: [],
+    overrides: {},
     items: [],
     notes: "",
   };
@@ -81,6 +110,10 @@ export function normalizeCharacter(raw: unknown): Character {
       cha: num(attrs.cha, 0),
       int: num(attrs.int, 0),
     },
+    skills: numMap(r.skills),
+    resources: { ...DEFAULT_RESOURCES, ...numMap(r.resources) } as Resources,
+    modifiers: Array.isArray(r.modifiers) ? r.modifiers.filter(isModifier) : [],
+    overrides: numMap(r.overrides),
     items: Array.isArray(r.items)
       ? r.items.filter((i): i is string => typeof i === "string")
       : [],
@@ -97,4 +130,21 @@ export class NewerVersionError extends Error {
   constructor() {
     super("This character was saved by a newer version of the sheet. Reload the extension to update it.");
   }
+}
+
+function numMap(v: unknown): Record<string, number> {
+  const out: Record<string, number> = {};
+  if (v && typeof v === "object") {
+    for (const [k, n] of Object.entries(v)) if (typeof n === "number" && Number.isFinite(n)) out[k] = n;
+  }
+  return out;
+}
+
+function isModifier(m: unknown): m is Modifier {
+  const x = m as Modifier;
+  return (
+    !!x && typeof x.id === "string" && typeof x.target === "string" &&
+    (x.op === "add" || x.op === "set") && typeof x.value === "number" &&
+    typeof x.enabled === "boolean" && typeof x.label === "string"
+  );
 }

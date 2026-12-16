@@ -50,3 +50,11 @@ Owlbear room metadata can be read by every client in the room, no matter what th
 - **Nothing GM-private goes into room metadata.** Character records hold only what the player may see.
 - GM backups, snapshots and the conflict log exist only in the GM's browser storage.
 - Any future GM-only data (GM notes about a character, hidden effects) must be stored only in the GM's browser and in GM backup files, never in a room record. A test should cover that when such data is added.
+
+## Rules engine
+
+- `computeSheet(character)` (`src/engine/index.ts`) picks the character's ruleset and returns `{ values, breakdown, warnings, ruleset }`. The UI only renders this. It never does rules math.
+- `Calc.stat(key, base)` (`src/engine/calc.ts`) is version-agnostic. It applies enabled **add** modifiers, then the last **set** modifier, then a **manual override**, and records a breakdown. Modifiers apply at the moment a stat is computed, so dependent stats pick them up (for example, +1 Combat Mastery raises PD).
+- A ruleset (`src/engine/ruleset.ts`) provides attributes, skills, a UI `layout` (groups of stat keys), and `derive()`. Adding 0.11 means adding `src/engine/rulesets/dc20-0.11/` and registering it in `RULESETS`. UI, storage and Owlbear code don't change.
+- `dc20-0.10.5` is **preliminary**. It covers fundamentals only: Combat Mastery, Prime, saves, initiative, attack, save DC, PD/AD with heavy and brutal thresholds, HP, bloodied, Death's Door, grit, rest points, spend limits, speed, jump, and skills with mastery limits. Class, ancestry, trades, conditions and equipment rules come with 0.11.
+- A test checks that `src/engine/` imports nothing from UI, storage or Owlbear code.
