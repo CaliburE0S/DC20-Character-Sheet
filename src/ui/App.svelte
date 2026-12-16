@@ -126,6 +126,8 @@
         <button onclick={exportShown}>Export JSON</button>
         {#if editable}<button onclick={() => fileInput?.click()}>Import JSON</button>{/if}
       </footer>
+    {:else if shownId}
+      <p class="warn">This sheet was saved by a newer version of the extension. Reload the extension in Owlbear to open it. Nothing has been changed.</p>
     {:else}
       <p class="muted">Loading sheet…</p>
     {/if}

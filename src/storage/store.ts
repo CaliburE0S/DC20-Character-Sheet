@@ -1,8 +1,23 @@
 import type { Character } from "../engine/character";
-import { decodeCharacter, makeRecord, newer, reconcile, type StoredRecord } from "./record";
+import { decodeCharacter, encodeCharacter, type StoredRecord } from "./record";
+import { threeWayMerge, type MergeConflict } from "./merge";
 import * as local from "./local";
 
-/** Room storage, abstracted so the store can run (and be tested) without Owlbear. */
+/**
+ * Saving model
+ * ------------
+ * - The Owlbear ROOM copy is the single authoritative record.
+ * - Browser copies are backups/recovery: a player's own browser holds their
+ *   character (with a "dirty" flag while an edit hasn't reached the room),
+ *   and the GM's browser holds backups of everyone.
+ * - Every record has a revision number. A save is built on top of the room
+ *   revision it started from (its "base"). If the room moved on meanwhile
+ *   (someone else saved), the two edits are merged field by field.
+ * - A browser copy only overrides the room when the room is missing the
+ *   character or the browser has unsynced edits (e.g. the tab closed before
+ *   the room save finished).
+ */
+
 export interface RoomAdapter {
   read(): Promise<{ records: Record<string, StoredRecord>; bytes: number }>;
   write(recs: StoredRecord[]): Promise<void>;
@@ -19,26 +34,33 @@ export interface Me {
 export type SaveStatus = "saved" | "saving" | "local-only" | "error";
 
 export interface StoreState {
-  /** every character record in the room, plus mine from the browser */
+  /** room records, overlaid with edits not yet saved to the room */
   records: Record<string, StoredRecord>;
   roomBytes: number;
   status: SaveStatus;
   message: string;
+  conflicts: MergeConflict[];
 }
 
 const ROOM_DEBOUNCE_MS = 700;
 
 export class CharacterStore {
-  state: StoreState = { records: {}, roomBytes: 0, status: "saved", message: "" };
+  state: StoreState = { records: {}, roomBytes: 0, status: "saved", message: "", conflicts: [] };
   private listeners = new Set<(s: StoreState) => void>();
+  /** latest authoritative room records */
+  private room: Record<string, StoredRecord> = {};
+  /** edits not yet written to the room, by character id */
   private pending = new Map<string, StoredRecord>();
+  /** room revision each pending edit is based on */
+  private bases = new Map<string, StoredRecord | undefined>();
   private timer: ReturnType<typeof setTimeout> | null = null;
   private unsub: (() => void) | null = null;
+  private writing: Promise<void> = Promise.resolve();
 
   constructor(
     private roomId: string,
     private me: Me,
-    private room: RoomAdapter | null,
+    private adapter: RoomAdapter | null,
   ) {}
 
   subscribe(fn: (s: StoreState) => void): () => void {
@@ -52,36 +74,57 @@ export class CharacterStore {
     for (const l of this.listeners) l(this.state);
   }
 
-  /** Load from room and browser, repair whichever copy is missing or older. */
+  private view(): Record<string, StoredRecord> {
+    const out = { ...this.room };
+    for (const [id, r] of this.pending) out[id] = r;
+    return out;
+  }
+
   async init(): Promise<void> {
     const mine = local.loadMine(this.roomId);
-    if (!this.room) {
-      this.emit({ records: mine, status: "local-only", message: "Not in Owlbear: saving in this browser only." });
+    if (!this.adapter) {
+      this.room = Object.fromEntries(Object.values(mine).map((r) => [r.id, local.stripLocal(r)]));
+      this.emit({ records: this.view(), status: "local-only", message: "Not in Owlbear: saving in this browser only." });
       return;
     }
-    const { records: roomRecs, bytes } = await this.room.read();
-    const roomMine: Record<string, StoredRecord> = {};
-    for (const r of Object.values(roomRecs)) if (r.ownerId === this.me.id) roomMine[r.id] = r;
-    const { merged, pushToRoom, pushToLocal } = reconcile(roomMine, mine);
-    for (const r of pushToLocal) local.saveMine(this.roomId, r);
-    if (this.me.isGM) local.gmBackup(this.roomId, { ...roomRecs, ...merged });
-    this.emit({ records: { ...roomRecs, ...merged }, roomBytes: bytes });
-    if (pushToRoom.length) await this.flushRoom(pushToRoom);
+    const { records, bytes } = await this.adapter.read();
+    this.room = records;
 
-    this.unsub = this.room.onChange((recs, b) => {
-      // Keep my browser copy up to date with edits made on another device.
-      for (const r of Object.values(recs)) {
-        if (r.ownerId !== this.me.id) continue;
-        const cur = local.loadMine(this.roomId)[r.id];
-        if (newer(cur, r) === r && r !== cur) local.saveMine(this.roomId, r);
+    // Recover anything the room is missing or that never finished saving.
+    for (const lr of Object.values(mine)) {
+      const roomRec = records[lr.id];
+      const rec = local.stripLocal(lr);
+      if (!roomRec) {
+        this.queue(rec, undefined);
+      } else if (lr.dirty) {
+        const base = lr.baseData ? { ...roomRec, rev: lr.baseRev ?? 0, data: lr.baseData } : undefined;
+        this.queue(rec, base);
+      } else if (rec.rev > roomRec.rev) {
+        this.queue(rec, roomRec);
+      } else if (roomRec.rev > rec.rev || roomRec.data !== rec.data) {
+        local.saveMine(this.roomId, local.clean(roomRec));
       }
-      const next: Record<string, StoredRecord> = { ...recs };
-      // Never drop my own records just because the room lost them.
-      for (const r of Object.values(local.loadMine(this.roomId))) next[r.id] = newer(next[r.id], r)!;
-      for (const r of this.pending.values()) next[r.id] = r;
-      if (this.me.isGM) local.gmBackup(this.roomId, recs);
-      this.emit({ records: next, roomBytes: b });
-    });
+    }
+    if (this.me.isGM) local.gmBackup(this.roomId, records);
+    this.emit({ records: this.view(), roomBytes: bytes });
+    if (this.pending.size) await this.flush();
+
+    this.unsub = this.adapter.onChange((recs, b) => this.onRoomChange(recs, b));
+  }
+
+  private onRoomChange(recs: Record<string, StoredRecord>, bytes: number) {
+    this.room = recs;
+    for (const r of Object.values(recs)) {
+      // Keep my browser backup in step with edits made on another device.
+      if (r.ownerId === this.me.id && !this.pending.has(r.id)) {
+        const cur = local.loadMine(this.roomId)[r.id];
+        if (!cur?.dirty && (!cur || cur.rev !== r.rev || cur.data !== r.data)) {
+          local.saveMine(this.roomId, local.clean(r));
+        }
+      }
+    }
+    if (this.me.isGM) local.gmBackup(this.roomId, recs);
+    this.emit({ records: this.view(), roomBytes: bytes });
   }
 
   dispose() {
@@ -103,42 +146,101 @@ export class CharacterStore {
     return !r || r.ownerId === this.me.id || this.me.isGM;
   }
 
-  /** Save: browser copy is written immediately, room copy is debounced. */
+  private queue(rec: StoredRecord, base: StoredRecord | undefined) {
+    if (!this.bases.has(rec.id)) this.bases.set(rec.id, base);
+    this.pending.set(rec.id, rec);
+    if (rec.ownerId === this.me.id) {
+      const b = this.bases.get(rec.id);
+      local.saveMine(this.roomId, { ...rec, dirty: true, baseRev: b?.rev ?? 0, baseData: b?.data });
+    }
+  }
+
+  /** Save: browser copy written immediately, room copy shortly after. */
   save(c: Character): void {
     const prev = this.state.records[c.id];
-    const rec = makeRecord(c, this.me, prev);
-    if (rec.ownerId === this.me.id) {
-      if (!local.saveMine(this.roomId, rec)) this.emit({ message: "Browser storage is full or blocked." });
-    }
-    this.emit({ records: { ...this.state.records, [c.id]: rec }, status: this.room ? "saving" : "local-only" });
-    if (!this.room) return;
-    this.pending.set(c.id, rec);
-    if (this.timer) clearTimeout(this.timer);
-    this.timer = setTimeout(() => {
-      const batch = [...this.pending.values()];
+    const rec: StoredRecord = {
+      id: c.id,
+      ownerId: prev?.ownerId ?? this.me.id,
+      ownerName: prev?.ownerName ?? this.me.name,
+      rev: (prev?.rev ?? 0) + 1,
+      updatedAt: Date.now(),
+      data: encodeCharacter(c),
+    };
+    this.queue(rec, this.room[c.id]);
+    this.emit({ records: this.view(), status: this.adapter ? "saving" : "local-only" });
+    if (!this.adapter) {
+      this.room[c.id] = rec;
       this.pending.clear();
-      void this.flushRoom(batch);
-    }, ROOM_DEBOUNCE_MS);
-  }
-
-  /** Save immediately (e.g. before the panel closes). */
-  async flush(): Promise<void> {
+      this.bases.clear();
+      local.saveMine(this.roomId, local.clean(rec));
+      return;
+    }
     if (this.timer) clearTimeout(this.timer);
-    const batch = [...this.pending.values()];
-    this.pending.clear();
-    await this.flushRoom(batch);
+    this.timer = setTimeout(() => void this.flush(), ROOM_DEBOUNCE_MS);
   }
 
-  private async flushRoom(batch: StoredRecord[]) {
-    if (!this.room || !batch.length) return;
+  /** Write pending edits to the room now. */
+  flush(): Promise<void> {
+    if (this.timer) clearTimeout(this.timer);
+    this.writing = this.writing.then(() => this.doFlush());
+    return this.writing;
+  }
+
+  private async doFlush() {
+    if (!this.adapter || !this.pending.size) return;
+    const batch = [...this.pending.values()];
+    const bases = new Map(batch.map((r) => [r.id, this.bases.get(r.id)]));
     try {
-      await this.room.write(batch);
-      this.emit({ status: "saved", message: "" });
+      // Re-read so we merge against what is really in the room right now.
+      const { records: current } = await this.adapter.read();
+      const conflicts: MergeConflict[] = [];
+      const out = batch.map((ours) => {
+        const theirs = current[ours.id];
+        const base = bases.get(ours.id);
+        if (!theirs || theirs.rev <= (base?.rev ?? 0) || theirs.data === base?.data) {
+          return { ...ours, rev: Math.max(ours.rev, (theirs?.rev ?? 0) + 1) };
+        }
+        // Someone else saved since our edit started: merge field by field.
+        const merged = threeWayMerge(
+          base ? decodeCharacter(base.data) : {},
+          decodeCharacter(ours.data),
+          decodeCharacter(theirs.data),
+        );
+        conflicts.push(...merged.conflicts);
+        return {
+          ...ours,
+          ownerId: theirs.ownerId,
+          ownerName: theirs.ownerName,
+          rev: theirs.rev + 1,
+          data: encodeCharacter(merged.value as Character),
+        };
+      });
+      await this.adapter.write(out);
+      for (const r of out) {
+        // Only clear if no newer edit arrived while we were writing.
+        if (this.pending.get(r.id) === batch.find((b) => b.id === r.id)) {
+          this.pending.delete(r.id);
+          this.bases.delete(r.id);
+          if (r.ownerId === this.me.id) local.saveMine(this.roomId, local.clean(r));
+        } else {
+          this.bases.set(r.id, r);
+        }
+        this.room[r.id] = r;
+      }
+      if (conflicts.length) local.logConflicts(this.roomId, conflicts);
+      this.emit({
+        records: this.view(),
+        status: this.pending.size ? "saving" : "saved",
+        message: conflicts.length
+          ? `Merged with someone else's edit; ${conflicts.length} field(s) overlapped and your version was kept.`
+          : "",
+        conflicts,
+      });
     } catch (e) {
       this.emit({
         status: "error",
         message:
-          "Couldn't save to Owlbear room storage (it may be full). Your browser copy is safe. " +
+          "Couldn't save to Owlbear room storage (it may be full). Your browser copy is safe and will be retried. " +
           String((e as Error)?.message ?? e),
       });
     }
@@ -147,23 +249,31 @@ export class CharacterStore {
   async remove(id: string): Promise<void> {
     if (!this.canEdit(id)) return;
     local.removeMine(this.roomId, id);
-    const records = { ...this.state.records };
-    delete records[id];
     this.pending.delete(id);
-    this.emit({ records });
-    await this.room?.remove(id);
+    this.bases.delete(id);
+    delete this.room[id];
+    this.emit({ records: this.view() });
+    await this.adapter?.remove(id);
   }
 
-  /** Import/restore: always lands as a new revision owned by the importer unless GM restores. */
+  /** Restore a backup/imported record as a new revision on top of the room copy. */
   restore(rec: StoredRecord): void {
     const c = decodeCharacter(rec.data);
     const cur = this.state.records[rec.id];
-    const owner = this.me.isGM && rec.ownerId ? { id: rec.ownerId, name: rec.ownerName } : this.me;
-    const base = cur ?? { ...rec, ownerId: owner.id, ownerName: owner.name, rev: rec.rev };
-    const next = makeRecord(c, owner, { ...base, rev: Math.max(base.rev, rec.rev) });
-    if (next.ownerId === this.me.id) local.saveMine(this.roomId, next);
-    this.emit({ records: { ...this.state.records, [c.id]: next } });
-    this.pending.set(c.id, next);
+    const ownerId = cur?.ownerId ?? (this.me.isGM && rec.ownerId ? rec.ownerId : this.me.id);
+    const ownerName = cur?.ownerName ?? (this.me.isGM && rec.ownerId ? rec.ownerName : this.me.name);
+    const next: StoredRecord = {
+      id: c.id,
+      ownerId,
+      ownerName,
+      rev: Math.max(cur?.rev ?? 0, rec.rev) + 1,
+      updatedAt: Date.now(),
+      data: encodeCharacter(c),
+    };
+    // A restore deliberately replaces the current content, so its base is the current room copy.
+    this.bases.delete(c.id);
+    this.queue(next, this.room[c.id]);
+    this.emit({ records: this.view() });
     void this.flush();
   }
 

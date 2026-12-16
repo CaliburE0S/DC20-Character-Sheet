@@ -73,32 +73,3 @@ export function newer(a?: StoredRecord, b?: StoredRecord): StoredRecord | undefi
   if (a.rev !== b.rev) return a.rev > b.rev ? a : b;
   return a.updatedAt >= b.updatedAt ? a : b;
 }
-
-/**
- * Merge two sets of records (e.g. room + browser). Returns the merged set
- * plus which ids each side is missing or has older, so the caller can push
- * the newer copy back and repair the other location.
- */
-export function reconcile(
-  room: Record<string, StoredRecord>,
-  local: Record<string, StoredRecord>,
-): {
-  merged: Record<string, StoredRecord>;
-  pushToRoom: StoredRecord[];
-  pushToLocal: StoredRecord[];
-} {
-  const merged: Record<string, StoredRecord> = {};
-  const pushToRoom: StoredRecord[] = [];
-  const pushToLocal: StoredRecord[] = [];
-  for (const id of new Set([...Object.keys(room), ...Object.keys(local)])) {
-    const win = newer(room[id], local[id])!;
-    merged[id] = win;
-    if (room[id] !== win && (!room[id] || room[id].rev !== win.rev || room[id].updatedAt !== win.updatedAt)) {
-      pushToRoom.push(win);
-    }
-    if (local[id] !== win && (!local[id] || local[id].rev !== win.rev || local[id].updatedAt !== win.updatedAt)) {
-      pushToLocal.push(win);
-    }
-  }
-  return { merged, pushToRoom, pushToLocal };
-}

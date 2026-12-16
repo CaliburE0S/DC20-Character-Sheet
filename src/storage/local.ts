@@ -23,7 +23,7 @@ function write(key: string, value: unknown): boolean {
   }
 }
 
-function clean(map: unknown): Record<string, StoredRecord> {
+function cleanMap(map: unknown): Record<string, StoredRecord> {
   const out: Record<string, StoredRecord> = {};
   if (map && typeof map === "object") {
     for (const [k, v] of Object.entries(map)) if (isRecord(v)) out[k] = v;
@@ -32,16 +32,34 @@ function clean(map: unknown): Record<string, StoredRecord> {
 }
 
 // ---- Player's own characters -------------------------------------------
+// A browser copy may carry sync bookkeeping: `dirty` while an edit has not
+// reached the room yet, and the room revision/data the edit was based on.
+
+export interface LocalRecord extends StoredRecord {
+  dirty?: boolean;
+  baseRev?: number;
+  baseData?: string;
+}
+
+export function stripLocal(r: LocalRecord): StoredRecord {
+  const { dirty: _d, baseRev: _r, baseData: _b, ...rest } = r;
+  return rest;
+}
+
+export function clean(r: StoredRecord): LocalRecord {
+  return { ...stripLocal(r), dirty: false };
+}
 
 const mineKey = (roomId: string) => `${NS}:${roomId}:mine`;
 
-export function loadMine(roomId: string): Record<string, StoredRecord> {
-  return clean(read(mineKey(roomId), {}));
+export function loadMine(roomId: string): Record<string, LocalRecord> {
+  return cleanMap(read(mineKey(roomId), {})) as Record<string, LocalRecord>;
 }
 
-export function saveMine(roomId: string, rec: StoredRecord): boolean {
+/** The latest local state always replaces the previous one (the store decides ordering). */
+export function saveMine(roomId: string, rec: LocalRecord): boolean {
   const all = loadMine(roomId);
-  all[rec.id] = newer(all[rec.id], rec)!;
+  all[rec.id] = rec;
   return write(mineKey(roomId), all);
 }
 
@@ -65,7 +83,7 @@ const latestKey = (roomId: string) => `${NS}:${roomId}:gm-latest`;
 const snapKey = (roomId: string) => `${NS}:${roomId}:gm-snapshots`;
 
 export function loadGmLatest(roomId: string): Record<string, StoredRecord> {
-  return clean(read(latestKey(roomId), {}));
+  return cleanMap(read(latestKey(roomId), {}));
 }
 
 export function loadGmSnapshots(roomId: string): Snapshot[] {
@@ -73,7 +91,7 @@ export function loadGmSnapshots(roomId: string): Snapshot[] {
   return Array.isArray(raw)
     ? raw
         .filter((s) => s && typeof s.takenAt === "number")
-        .map((s) => ({ takenAt: s.takenAt, records: clean(s.records) }))
+        .map((s) => ({ takenAt: s.takenAt, records: cleanMap(s.records) }))
     : [];
 }
 
@@ -107,4 +125,18 @@ export function gmBackup(
   while (snaps.length > MAX_SNAPSHOTS) snaps.shift();
   write(snapKey(roomId), snaps);
   return true;
+}
+
+// ---- Merge conflict log (this browser only) ------------------------------
+
+const conflictKey = (roomId: string) => `${NS}:${roomId}:conflicts`;
+
+export function logConflicts(roomId: string, conflicts: { path: string; kept: unknown; discarded: unknown }[]) {
+  const log = read<{ at: number; path: string; kept: unknown; discarded: unknown }[]>(conflictKey(roomId), []);
+  for (const c of conflicts) log.push({ at: Date.now(), ...c });
+  write(conflictKey(roomId), log.slice(-50));
+}
+
+export function loadConflicts(roomId: string) {
+  return read<{ at: number; path: string; kept: unknown; discarded: unknown }[]>(conflictKey(roomId), []);
 }

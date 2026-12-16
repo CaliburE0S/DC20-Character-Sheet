@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createCharacter } from "../src/engine/character";
-import { decodeCharacter, encodeCharacter, makeRecord, reconcile, type StoredRecord } from "../src/storage/record";
+import { decodeCharacter, encodeCharacter, makeRecord, type StoredRecord } from "../src/storage/record";
+import { normalizeCharacter, NewerVersionError } from "../src/engine/character";
+import { threeWayMerge } from "../src/storage/merge";
 import { CharacterStore, type RoomAdapter } from "../src/storage/store";
 import { fromExportFile, toExportFile } from "../src/storage/files";
 import * as local from "../src/storage/local";
@@ -57,16 +59,33 @@ describe("codec", () => {
   });
 });
 
-describe("reconcile", () => {
-  it("pushes local-only and newer local copies to the room", () => {
-    const c = createCharacter();
-    const r1 = makeRecord(c, player);
-    const r2 = makeRecord({ ...c, name: "x" }, player, r1);
-    const out = reconcile({ [c.id]: r1 }, { [c.id]: r2 });
-    expect(out.pushToRoom).toEqual([r2]);
-    expect(out.pushToLocal).toEqual([]);
-    const out2 = reconcile({}, { [c.id]: r1 });
-    expect(out2.pushToRoom).toEqual([r1]);
+describe("versioning", () => {
+  it("keeps fields it doesn't understand", () => {
+    const c = normalizeCharacter({ id: "x1", schema: 1, name: "A", futureField: { a: 1 } });
+    expect(c.futureField).toEqual({ a: 1 });
+    expect(decodeCharacter(encodeCharacter(c)).futureField).toEqual({ a: 1 });
+  });
+  it("upgrades records without a schema number", () => {
+    expect(normalizeCharacter({ id: "x2", name: "Old" }).schema).toBe(1);
+  });
+  it("refuses to open records from a newer app version", () => {
+    expect(() => normalizeCharacter({ id: "x3", schema: 99 })).toThrow(NewerVersionError);
+  });
+});
+
+describe("threeWayMerge", () => {
+  it("keeps non-overlapping edits from both sides", () => {
+    const base = { name: "A", attributes: { mig: 0, agi: 0 }, items: ["Rope"] };
+    const ours = { name: "B", attributes: { mig: 0, agi: 0 }, items: ["Rope"] };
+    const theirs = { name: "A", attributes: { mig: 2, agi: 0 }, items: ["Rope", "Torch"] };
+    const r = threeWayMerge(base, ours, theirs);
+    expect(r.value).toEqual({ name: "B", attributes: { mig: 2, agi: 0 }, items: ["Rope", "Torch"] });
+    expect(r.conflicts).toEqual([]);
+  });
+  it("reports overlapping edits and keeps ours", () => {
+    const r = threeWayMerge({ name: "A" }, { name: "B" }, { name: "C" });
+    expect(r.value).toEqual({ name: "B" });
+    expect(r.conflicts).toEqual([{ path: "name", kept: "B", discarded: "C" }]);
   });
 });
 
@@ -149,6 +168,59 @@ describe("CharacterStore", () => {
     const g = new CharacterStore("room1", gm, room);
     await g.init();
     expect(g.canEdit(c.id)).toBe(true);
+  });
+});
+
+describe("sync and conflicts", () => {
+  it("merges a player's and the GM's simultaneous edits without losing either", async () => {
+    const room = new FakeRoom();
+    const ps = new CharacterStore("room1", player, room);
+    await ps.init();
+    const c = { ...createCharacter(), name: "Kaya" };
+    ps.save(c);
+    await vi.advanceTimersByTimeAsync(1000);
+    const gs = new CharacterStore("room1", gm, room);
+    await gs.init();
+    // Both edit before either save reaches the room.
+    ps.save({ ...c, attributes: { ...c.attributes, mig: 3 } });
+    gs.save({ ...c, notes: "Owes the guild 50 gp" });
+    await vi.advanceTimersByTimeAsync(1000);
+    const final = decodeCharacter(room.records[c.id].data);
+    expect(final.attributes.mig).toBe(3);
+    expect(final.notes).toBe("Owes the guild 50 gp");
+    expect(room.records[c.id].ownerId).toBe("p1");
+  });
+
+  it("recovers an edit that never reached the room (tab closed mid-save)", async () => {
+    const room = new FakeRoom();
+    const s = new CharacterStore("room1", player, room);
+    await s.init();
+    const c = { ...createCharacter(), name: "Before" };
+    s.save(c);
+    await vi.advanceTimersByTimeAsync(1000);
+    s.save({ ...c, name: "After" }); // closed before the debounce fired
+    s.dispose();
+    expect(decodeCharacter(room.records[c.id].data).name).toBe("Before");
+    const s2 = new CharacterStore("room1", player, room);
+    await s2.init();
+    expect(decodeCharacter(room.records[c.id].data).name).toBe("After");
+    expect(local.loadMine("room1")[c.id].dirty).toBe(false);
+  });
+
+  it("treats the room as authoritative over a stale browser copy", async () => {
+    const room = new FakeRoom();
+    const s = new CharacterStore("room1", player, room);
+    await s.init();
+    const c = { ...createCharacter(), name: "Old" };
+    s.save(c);
+    await vi.advanceTimersByTimeAsync(1000);
+    s.dispose();
+    // Edited on another device while this browser was away.
+    room.records[c.id] = makeRecord({ ...c, name: "New" }, player, room.records[c.id]);
+    const s2 = new CharacterStore("room1", player, room);
+    await s2.init();
+    expect(decodeCharacter(room.records[c.id].data).name).toBe("New");
+    expect(decodeCharacter(local.loadMine("room1")[c.id].data).name).toBe("New");
   });
 });
 
