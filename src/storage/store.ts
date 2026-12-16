@@ -283,4 +283,17 @@ export class CharacterStore {
   gmSnapshots() {
     return local.loadGmSnapshots(this.roomId);
   }
+
+  /** Saved versions of one character from the GM's backups, newest first. */
+  history(id: string): StoredRecord[] {
+    const seen = new Map<string, StoredRecord>();
+    const add = (r?: StoredRecord) => { if (r) seen.set(`${r.rev}:${r.updatedAt}`, r); };
+    for (const s of local.loadGmSnapshots(this.roomId)) add(s.records[id]);
+    add(local.loadGmLatest(this.roomId)[id]);
+    return [...seen.values()].sort((a, b) => b.rev - a.rev || b.updatedAt - a.updatedAt);
+  }
+
+  conflictLog() {
+    return local.loadConflicts(this.roomId);
+  }
 }

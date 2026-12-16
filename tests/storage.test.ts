@@ -224,6 +224,28 @@ describe("sync and conflicts", () => {
   });
 });
 
+describe("GM history", () => {
+  it("lists earlier versions of a character, newest first, and restores one", async () => {
+    const room = new FakeRoom();
+    const gs = new CharacterStore("room1", gm, room);
+    await gs.init();
+    const ps = new CharacterStore("room1", player, room);
+    await ps.init();
+    const c = { ...createCharacter(), name: "v1" };
+    ps.save(c);
+    await vi.advanceTimersByTimeAsync(1000);
+    await vi.advanceTimersByTimeAsync(6 * 60 * 1000); // next snapshot window
+    ps.save({ ...c, name: "v2" });
+    await vi.advanceTimersByTimeAsync(1000);
+    const h = gs.history(c.id);
+    expect(h.map((r) => decodeCharacter(r.data).name)).toEqual(["v2", "v1"]);
+    gs.restore(h[1]);
+    await vi.advanceTimersByTimeAsync(10);
+    expect(decodeCharacter(room.records[c.id].data).name).toBe("v1");
+    expect(room.records[c.id].rev).toBeGreaterThan(h[0].rev);
+  });
+});
+
 describe("JSON export/import", () => {
   it("round-trips", () => {
     const c = { ...createCharacter(), name: "Exported", items: ["Shield"] };

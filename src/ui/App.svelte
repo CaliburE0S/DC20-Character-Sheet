@@ -17,6 +17,9 @@
   /** Sheet the GM opened from the Party tab (null = party list). */
   let viewingId = $state<string | null>(null);
   let confirmDelete = $state(false);
+  /** GM must press Edit before changing another player's sheet. */
+  let gmEdit = $state(false);
+  let showHistory = $state(false);
   let error = $state("");
   let fileInput: HTMLInputElement | undefined = $state();
 
@@ -49,7 +52,9 @@
 
   const shownId = $derived(tab === "mine" ? myId : viewingId);
   const shown = $derived(st && store && shownId ? store.character(shownId) : null);
-  const editable = $derived(!!(store && shownId && st && store.canEdit(shownId)));
+  const editable = $derived(!!(store && shownId && st && store.canEdit(shownId)) && (tab === "mine" || gmEdit));
+  const history = $derived(store && viewingId && showHistory ? (void st?.records, store.history(viewingId)) : []);
+  function closeViewed() { viewingId = null; confirmDelete = false; gmEdit = false; showHistory = false; }
 
   function exportShown() {
     const rec = shownId && st ? st.records[shownId] : undefined;
@@ -96,7 +101,7 @@
     {#if ctx.me.isGM}
       <nav class="tabs">
         <button class:active={tab === "mine"} onclick={() => { tab = "mine"; confirmDelete = false; }}>My sheet</button>
-        <button class:active={tab === "party"} onclick={() => { tab = "party"; viewingId = null; confirmDelete = false; }}>Party</button>
+        <button class:active={tab === "party"} onclick={() => { tab = "party"; closeViewed(); }}>Party</button>
       </nav>
     {/if}
     <div class="status row">
@@ -106,12 +111,14 @@
     </div>
 
     {#if tab === "party" && !viewingId}
-      <GmView {store} data={st} onopen={(id) => (viewingId = id)} />
+      <GmView {store} data={st} onopen={(id) => { closeViewed(); viewingId = id; }} />
     {:else if shown}
       {#if tab === "party"}
         <div class="row back">
-          <button onclick={() => { viewingId = null; confirmDelete = false; }}>← Back to party</button>
+          <button onclick={closeViewed}>← Back to party</button>
           <span class="grow"></span>
+          <button class:primary={gmEdit} onclick={() => (gmEdit = !gmEdit)}>{gmEdit ? "Editing" : "Edit"}</button>
+          <button onclick={() => (showHistory = !showHistory)}>History</button>
           {#if confirmDelete}
             <span class="muted">Delete this character?</span>
             <button class="danger" onclick={deleteViewed}>Yes, delete</button>
@@ -119,6 +126,18 @@
           {:else}
             <button class="danger" onclick={() => (confirmDelete = true)}>Delete</button>
           {/if}
+        </div>
+      {/if}
+      {#if tab === "party" && showHistory}
+        <div class="history">
+          {#each history as h (h.rev + ":" + h.updatedAt)}
+            <div class="row hline">
+              <span class="grow">Version {h.rev} · {new Date(h.updatedAt).toLocaleString()}</span>
+              <button onclick={() => { store!.restore(h); showHistory = false; }}>Restore this version</button>
+            </div>
+          {:else}
+            <p class="muted">No earlier versions in this browser's backups yet.</p>
+          {/each}
         </div>
       {/if}
       <Sheet character={shown} {editable} onchange={(c) => store!.save(c)} />
@@ -141,6 +160,8 @@
   .tabs button { flex: 1; }
   .tabs button.active { background: var(--accent); color: #1b1530; border-color: var(--accent); }
   .back { margin-bottom: 8px; }
+  .history { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 8px; margin-bottom: 10px; max-height: 220px; overflow: auto; }
+  .hline { padding: 4px 0; font-size: 12px; }
   .status { margin: 4px 0 6px; font-size: 12px; }
   .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--good); }
   .dot.saving, .dot.local-only { background: var(--warn); }
