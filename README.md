@@ -7,7 +7,7 @@ A DC20 (Beta 0.10.5) character sheet extension for [Owlbear Rodeo](https://www.o
 
 ## Dice
 
-Clicking a check, save, skill or attack rolls real 3D dice through a patched copy of Owlbear's official **Dice** extension (in [`dice/`](dice/), GPL-3.0). Install it **instead of** the official Dice:
+Clicking a check, save, skill or attack opens the Dice window with the d20, modifier and advantage already picked; the player presses Roll there. This uses a patched copy of Owlbear's official **Dice** extension (in [`dice/`](dice/), GPL-3.0). Install it **instead of** the official Dice:
 
 `https://calibure0s.github.io/DC20-Character-Sheet/dice/manifest.json`
 

@@ -40,4 +40,16 @@ export type ApiMessage =
       /** Value of every top level entry of `roll.dice`, in request order */
       values: number[];
     }
-  | { type: "error"; id: string; message: string };
+  | { type: "error"; id: string; message: string }
+  /**
+   * Set up the dice picker without rolling: the Dice window opens with these
+   * dice, bonus and advantage selected and the player presses Roll.
+   */
+  | {
+      type: "prepare";
+      id: string;
+      counts: Partial<Record<DiceType, number>>;
+      bonus?: number;
+      advantage?: "ADVANTAGE" | "DISADVANTAGE" | null;
+      hidden?: boolean;
+    };

@@ -9,7 +9,7 @@
   import GmView from "./GmView.svelte";
   import RollBar from "./RollBar.svelte";
   import type { RollRequest } from "./roll";
-  import { checkDice, parseFormula, roll as rollDice } from "../obr/dice";
+  import { countDice, parseFormula, prepare as prepareDice, type DiceCounts } from "../obr/dice";
   import { DEFAULT_SETTINGS, getSettings, onSettingsChange, type RoomSettings } from "../obr/settings";
   import { onOpenRequest, setLastOpened, takeOpenRequest, type TokenLink } from "../obr/tokens";
   import { loadNpcs, removeNpc, saveNpc } from "../storage/npcs";
@@ -122,31 +122,45 @@
     viewingId = null;
   }
 
-  // Rolling: the sheet asks the patched Dice extension to throw real dice.
-  // If it isn't running, we only show what to roll (no dice are faked).
+  // Rolling: clicking a stat opens the patched Dice extension with the dice,
+  // modifier and advantage already picked; the player presses Roll there.
+  // If Dice isn't running, we only show what to roll (no dice are faked).
   let edge = $state(0);
   let hiddenRoll = $state(false);
   let lastRoll = $state<{ label: string; text: string; ok: boolean } | null>(null);
   const sgn = (n: number) => (n >= 0 ? `+${n}` : `${n}`);
   async function onroll(r: RollRequest) {
     const label = r.label.replace(/^.*?: /, "");
-    let req;
+    let counts: DiceCounts;
+    let bonus: number;
+    let advantage: "ADVANTAGE" | "DISADVANTAGE" | null = null;
     let manual: string;
     if (r.kind === "check") {
       const n = 1 + Math.abs(edge);
-      manual = `${n > 1 ? `${n}d20 keep ${edge > 0 ? "highest" : "lowest"}` : "d20"} ${sgn(r.modifier)}`;
-      req = checkDice(r.modifier, edge);
+      const keep = edge > 0 ? "highest" : "lowest";
+      manual = `${n > 1 ? `${n}d20 keep ${keep}` : "d20"} ${sgn(r.modifier)}`;
+      bonus = r.modifier;
+      if (n <= 2) {
+        // The Dice window's Adv/Dis toggle rolls 2d20 and keeps one
+        counts = { D20: 1 };
+        advantage = edge > 0 ? "ADVANTAGE" : edge < 0 ? "DISADVANTAGE" : null;
+      } else {
+        // Stacked advantage: the toggle only does one step, so pick n d20s
+        counts = { D20: n };
+      }
       edge = 0;
     } else {
       manual = r.formula;
-      req = parseFormula(r.formula);
+      const req = parseFormula(r.formula);
       if (!req) { lastRoll = { label, text: `Roll ${manual}`, ok: false }; return; }
+      counts = countDice(req);
+      bonus = req.bonus ?? 0;
     }
-    lastRoll = { label, text: "rolling…", ok: true };
-    const res = await rollDice(req, hiddenRoll);
-    lastRoll = res.ok
-      ? { label, text: String(res.total), ok: true }
-      : { label, text: res.reason === "no-dice" ? `Roll ${manual} (DC20 Dice not running)` : `Roll ${manual} (${res.message})`, ok: false };
+    const ok = await prepareDice(counts, bonus, advantage, hiddenRoll);
+    const extra = r.kind === "check" && Object.values(counts)[0]! > 1 && !advantage ? `, keep the ${manual.includes("highest") ? "highest" : "lowest"} d20` : "";
+    lastRoll = ok
+      ? { label, text: `${manual} is set in Dice. Press Roll there${extra}.`, ok: true }
+      : { label, text: `Roll ${manual} (DC20 Dice not running)`, ok: false };
   }
 
   const statusText: Record<string, string> = {

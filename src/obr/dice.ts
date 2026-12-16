@@ -94,3 +94,33 @@ export async function roll(dice: RequestedDice, hidden = false): Promise<RollOut
   if (res.type === "error") return { ok: false, reason: "error", message: String(res.message) };
   return { ok: true, total: res.total, values: res.values };
 }
+
+export type DiceCounts = Partial<Record<DieType, number>>;
+
+/** Count the dice of a request by type (nested groups flattened). */
+export function countDice(req: RequestedDice): DiceCounts {
+  const counts: DiceCounts = {};
+  const walk = (r: RequestedDice) => {
+    for (const d of r.dice) {
+      if (typeof d === "string") counts[d] = (counts[d] ?? 0) + 1;
+      else walk(d);
+    }
+  };
+  walk(req);
+  return counts;
+}
+
+/**
+ * Open the Dice window with these dice, bonus and advantage selected, without
+ * rolling: the player presses Roll there. False if Dice isn't running.
+ */
+export async function prepare(
+  counts: DiceCounts,
+  bonus: number,
+  advantage: "ADVANTAGE" | "DISADVANTAGE" | null,
+  hidden = false,
+): Promise<boolean> {
+  if (!(await diceAvailable())) return false;
+  ch()?.postMessage({ type: "prepare", id: crypto.randomUUID(), counts, bonus, advantage, hidden });
+  return true;
+}

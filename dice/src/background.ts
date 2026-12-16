@@ -1,7 +1,9 @@
 import OBR from "@owlbear-rodeo/sdk";
 import { getPluginId } from "./plugin/getPluginId";
+import { startPrepareOpener } from "./api/prepareMessage";
 
 OBR.onReady(() => {
+  startPrepareOpener();
   OBR.popover.open({
     id: getPluginId("popover"),
     url: `${import.meta.env.BASE_URL}popover.html`,

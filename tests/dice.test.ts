@@ -15,3 +15,12 @@ describe("dice requests", () => {
     expect(parseFormula("1d7")).toBeNull();
   });
 });
+
+import { countDice } from "../src/obr/dice";
+describe("countDice", () => {
+  it("flattens nested groups by type", () => {
+    const req = parseFormula("2d6 + 1d4 + 3")!;
+    expect(countDice(req)).toEqual({ D6: 2, D4: 1 });
+    expect(countDice({ dice: [{ dice: ["D20", "D20"], combination: "HIGHEST" }] })).toEqual({ D20: 2 });
+  });
+});

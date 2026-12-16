@@ -32,6 +32,6 @@
   .hid { margin-left: auto; display: flex; align-items: center; gap: 4px; font-size: 12px; color: var(--muted); }
   .hid input { width: auto; }
   .last { margin-top: 6px; font-size: 13px; }
-  .last b { font-size: 16px; color: var(--accent); }
+  .last b { font-size: 14px; color: var(--accent); }
   .last.fail b { color: var(--warn); font-size: 13px; }
 </style>
