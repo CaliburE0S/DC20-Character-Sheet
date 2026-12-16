@@ -9,6 +9,7 @@
   import FeatureList from "./FeatureList.svelte";
   import type { RollRequest } from "./roll";
   import ConditionList from "./ConditionList.svelte";
+  import HelpTab from "./HelpTab.svelte";
   import type { Ruleset } from "../engine";
 
   let { character, editable, onchange, onroll }: {
@@ -21,7 +22,7 @@
   // All rules math happens in the engine; this component only displays it.
   const sheet = $derived(computeSheet(character));
   const rs = $derived(sheet.ruleset);
-  const TABS = ["Main", "Combat", "Skills", "Features", "Modifiers", "Gear"] as const;
+  const TABS = ["Main", "Combat", "Skills", "Features", "Modifiers", "Gear", "Help"] as const;
   let tab = $state<(typeof TABS)[number]>("Main");
 
   function set<K extends keyof Character>(key: K, value: Character[K]) {
@@ -195,6 +196,8 @@
     <EquipmentList equipment={character.equipment} {editable} onchange={(e) => set("equipment", e)} />
     <h2>Items</h2>
     <ItemSlots items={character.items} {editable} onchange={(items) => set("items", items)} />
+  {:else if tab === "Help"}
+    <HelpTab />
   {/if}
 
   <p class="muted small">Rules: {rs.label}. Click a number to see how it's calculated or to override it.</p>
