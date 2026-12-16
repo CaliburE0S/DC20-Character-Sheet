@@ -356,3 +356,14 @@ describe("room space budget", () => {
     expect(decodeCharacter(players[0].browserCopy(ids[0]).data).notes.length).toBeGreaterThan(100);
   });
 });
+
+describe("conditions", () => {
+  it("a player and the GM adding different conditions at once keeps both", async () => {
+    const { room, gm, players, ids } = await party(1);
+    const id = ids[0];
+    players[0].edit(id, (c) => ({ ...c, conditions: { ...c.conditions, bleeding: { stacks: 2, note: "" } } }));
+    gm.edit(id, (c) => ({ ...c, conditions: { ...c.conditions, prone: { stacks: 1, note: "trip" } } }));
+    await settle();
+    expect(roomChar(room, id).conditions).toEqual({ bleeding: { stacks: 2, note: "" }, prone: { stacks: 1, note: "trip" } });
+  });
+});

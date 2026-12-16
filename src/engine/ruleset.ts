@@ -22,6 +22,10 @@ export interface Ruleset {
   layout: { group: string; columns?: number; stats: { key: string; label: string; span?: number }[] }[];
   /** Rests and which resources each one refills to max (ported, not invented). */
   rests: { key: string; label: string; refill: ("hp" | "sp" | "mp" | "grit" | "restPoints")[] }[];
+  /** Combat quick view: stats for its top row, then whole layout groups. */
+  combat: { stats: string[]; groups: string[] };
+  /** Condition names (and whether they stack), for the conditions tracker. No rules text. */
+  conditions: { key: string; label: string; stackable: boolean }[];
   /** Attack outcome rules (ported from dc20rpg, not invented). */
   attackRules: AttackRules;
   /** Compute every derived stat. Must only call calc.stat / calc.get. */

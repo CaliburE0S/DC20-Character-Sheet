@@ -38,6 +38,12 @@ export interface Character {
   /** Free-text inventory slots, in order. Empty strings are trimmed on save. */
   items: string[];
   notes: string;
+  /**
+   * Active conditions by key (ruleset condition key, or "custom:<name>").
+   * Names and stack counts only; the sheet applies no condition rules.
+   * An object (not a list) so two people toggling different conditions merge.
+   */
+  conditions: Record<string, ActiveCondition>;
   /** Fields from other schema/ruleset versions are preserved, never dropped. */
   [extra: string]: unknown;
 }
@@ -54,6 +60,11 @@ export interface Equipment {
   attackBonus: number;
   damage: string;
   notes: string;
+}
+
+export interface ActiveCondition {
+  stacks: number;
+  note: string;
 }
 
 export interface Feature {
@@ -103,6 +114,7 @@ export function createCharacter(kind: Character["kind"] = "pc"): Character {
     features: [],
     items: [],
     notes: "",
+    conditions: {},
   };
 }
 
@@ -147,7 +159,20 @@ export function normalizeCharacter(raw: unknown): Character {
       ? r.items.filter((i): i is string => typeof i === "string")
       : [],
     notes: str(r.notes, ""),
+    conditions: normConditions(r.conditions),
   };
+}
+
+function normConditions(v: unknown): Record<string, ActiveCondition> {
+  const out: Record<string, ActiveCondition> = {};
+  if (v && typeof v === "object" && !Array.isArray(v)) {
+    for (const [k, c] of Object.entries(v as Record<string, Partial<ActiveCondition>>)) {
+      if (!k || k.length > 60 || !c || typeof c !== "object") continue;
+      const stacks = typeof c.stacks === "number" && Number.isFinite(c.stacks) ? Math.max(1, Math.min(99, Math.trunc(c.stacks))) : 1;
+      out[k] = { stacks, note: typeof c.note === "string" ? c.note : "" };
+    }
+  }
+  return out;
 }
 
 /** Strip values that only exist for editing (e.g. trailing empty item slots). */

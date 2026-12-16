@@ -8,6 +8,8 @@
   import EquipmentList from "./EquipmentList.svelte";
   import FeatureList from "./FeatureList.svelte";
   import type { RollRequest } from "./roll";
+  import ConditionList from "./ConditionList.svelte";
+  import type { Ruleset } from "../engine";
 
   let { character, editable, onchange, onroll }: {
     character: Character;
@@ -19,7 +21,7 @@
   // All rules math happens in the engine; this component only displays it.
   const sheet = $derived(computeSheet(character));
   const rs = $derived(sheet.ruleset);
-  const TABS = ["Main", "Skills", "Features", "Modifiers", "Gear"] as const;
+  const TABS = ["Main", "Combat", "Skills", "Features", "Modifiers", "Gear"] as const;
   let tab = $state<(typeof TABS)[number]>("Main");
 
   function set<K extends keyof Character>(key: K, value: Character[K]) {
@@ -40,6 +42,7 @@
     onchange({ ...character, overrides: o });
   }
   const stats = (group: string) => rs.layout.find((g) => g.group === group)?.stats ?? [];
+  const allStats = $derived(rs.layout.flatMap((g) => g.stats));
   const mainGroups = $derived(rs.layout.filter((g) => !["Skills", "Resources"].includes(g.group)));
   // Which stats can be rolled with a d20 (checks and saves; not defenses or maxima).
   const rollable = (key: string) => /^(save\.|skill\.|attr\.)/.test(key) || ["initiative", "attack"].includes(key);
@@ -48,6 +51,44 @@
   const attack = (label: string, modifier: number, damage: string) => onroll?.({ kind: "attack", label: `${character.name}: ${label}`, modifier, damage });
   const roll = (label: string, modifier: number) => onroll?.({ kind: "check", label: `${character.name}: ${label}`, modifier });
 </script>
+
+
+{#snippet tile(s: { key: string; label: string })}
+  <StatTile label={s.label} b={sheet.breakdown[s.key]} {editable} onoverride={(v) => setOverride(s.key, v)}
+    onroll={onroll && rollable(s.key) ? () => (s.key === "attack" ? attack(s.label, sheet.values[s.key], "") : roll(s.label + (s.key.startsWith("save.") ? " save" : ""), sheet.values[s.key])) : undefined} />
+{/snippet}
+
+{#snippet groupTiles(g: Ruleset["layout"][number])}
+  <h2>{g.group}</h2>
+  <div class="tiles" style={g.columns ? `grid-template-columns: repeat(${g.columns}, 1fr)` : undefined}>
+    {#each g.stats as s}
+      <div class="cell" style={s.span ? `grid-column: span ${s.span}` : undefined}>{@render tile(s)}</div>
+    {/each}
+  </div>
+{/snippet}
+
+{#snippet conditionsBlock()}
+  <ConditionList conditions={character.conditions} ruleset={rs} {editable} onchange={(c) => set("conditions", c)} />
+{/snippet}
+
+{#snippet attacksBlock()}
+    <h2>Attacks</h2>
+  {#each sheet.attacks as a (a.id)}
+    <div class="attack row">
+      <span class="grow"><b>{a.name}</b> {#if a.damage}<span class="muted">{a.damage}</span>{/if}
+        <span class="muted small math">Attack check {sign(a.base)}{#if a.weaponBonus} {sign(a.weaponBonus)} weapon{/if}</span></span>
+      {#if onroll}
+        <button onclick={() => attack(`${a.name} attack`, a.attack, a.damage)}>🎲 Attack {sign(a.attack)}</button>
+        {#if a.damage && /\d\s*d\s*\d/i.test(a.damage)}<button onclick={() => onroll?.({ kind: "damage", label: `${character.name}: ${a.name} damage`, formula: a.damage })}>Damage</button>{/if}
+      {:else}
+        <span>Attack {sign(a.attack)}</span>
+      {/if}
+    </div>
+  {:else}
+    <p class="muted small">Equip a weapon in Gear (with its damage, like "2 slashing") to list it here. The Attack tile above rolls a plain attack check.</p>
+  {/each}
+  {#if onroll}<p class="muted small">After you roll, the result shows which defense each hit tier beats and the damage.</p>{/if}
+{/snippet}
 
 <section>
   <div class="grid3">
@@ -86,34 +127,14 @@
     <h2>Resources</h2>
     <ResourcePanel {character} {sheet} {editable} {onchange} />
 
+    <h2>Conditions</h2>
+    {@render conditionsBlock()}
+
     {#each mainGroups as g}
-      <h2>{g.group}</h2>
-      <div class="tiles" style={g.columns ? `grid-template-columns: repeat(${g.columns}, 1fr)` : undefined}>
-        {#each g.stats as s}
-          <div class="cell" style={s.span ? `grid-column: span ${s.span}` : undefined}>
-            <StatTile label={s.label} b={sheet.breakdown[s.key]} {editable} onoverride={(v) => setOverride(s.key, v)}
-              onroll={onroll && rollable(s.key) ? () => (s.key === "attack" ? attack(s.label, sheet.values[s.key], "") : roll(s.label + (s.key.startsWith("save.") ? " save" : ""), sheet.values[s.key])) : undefined} />
-          </div>
-        {/each}
-      </div>
+      {@render groupTiles(g)}
     {/each}
 
-    <h2>Attacks</h2>
-    {#each sheet.attacks as a (a.id)}
-      <div class="attack row">
-        <span class="grow"><b>{a.name}</b> {#if a.damage}<span class="muted">{a.damage}</span>{/if}
-          <span class="muted small math">Attack check {sign(a.base)}{#if a.weaponBonus} {sign(a.weaponBonus)} weapon{/if}</span></span>
-        {#if onroll}
-          <button onclick={() => attack(`${a.name} attack`, a.attack, a.damage)}>🎲 Attack {sign(a.attack)}</button>
-          {#if a.damage && /\d\s*d\s*\d/i.test(a.damage)}<button onclick={() => onroll?.({ kind: "damage", label: `${character.name}: ${a.name} damage`, formula: a.damage })}>Damage</button>{/if}
-        {:else}
-          <span>Attack {sign(a.attack)}</span>
-        {/if}
-      </div>
-    {:else}
-      <p class="muted small">Equip a weapon in Gear (with its damage, like "2 slashing") to list it here. The Attack tile above rolls a plain attack check.</p>
-    {/each}
-    {#if onroll}<p class="muted small">After you roll, the result shows which defense each hit tier beats and the damage.</p>{/if}
+    {@render attacksBlock()}
 
     <details class="derived">
       <summary>Maximums and thresholds</summary>
@@ -128,6 +149,21 @@
         <label>Mana from class<input type="number" value={character.resources.mpBase} disabled={!editable} oninput={(e) => setRes("mpBase", e.currentTarget.value)} onblur={(e) => (e.currentTarget.value = String(character.resources.mpBase))} /></label>
       </div>
     </details>
+  {:else if tab === "Combat"}
+    <ResourcePanel {character} {sheet} {editable} {onchange} />
+    <h2>Conditions</h2>
+    {@render conditionsBlock()}
+    <div class="tiles combat-top" style="grid-template-columns: repeat({rs.combat.stats.length}, 1fr)">
+      {#each rs.combat.stats as key}
+        {@const s = allStats.find((x) => x.key === key)}
+        {#if s}<div class="cell">{@render tile(s)}</div>{/if}
+      {/each}
+    </div>
+    {#each rs.combat.groups as name}
+      {@const g = rs.layout.find((x) => x.group === name)}
+      {#if g}{@render groupTiles(g)}{/if}
+    {/each}
+    {@render attacksBlock()}
   {:else if tab === "Skills"}
     <div class="skills">
       {#each rs.skills as s}
@@ -188,6 +224,7 @@
   .skillval.ov { color: var(--warn); }
   .attack { padding: 6px 0; border-bottom: 1px solid var(--line); }
   .attack .math { display: block; }
+  .combat-top { margin-top: 12px; }
   .grow { flex: 1; font-size: 13px; }
   .warnings { color: var(--warn); font-size: 12px; margin: 8px 0; padding-left: 18px; }
   .small { font-size: 11px; margin-top: 12px; }

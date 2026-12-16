@@ -40,7 +40,8 @@
       .map((r) => {
         try {
           const c = decodeCharacter(r.data);
-          return { r, c, v: computeSheet(c).values, bytes: recordBytes(r) };
+          const sheet = computeSheet(c);
+          return { r, c, v: sheet.values, rs: sheet.ruleset, bytes: recordBytes(r) };
         } catch {
           return null;
         }
@@ -107,7 +108,7 @@
       <tbody>
         {#each party as p (p.r.id)}
           <tr onclick={() => onopen(p.r.id)} title="Open sheet">
-            <td><b>{p.c.name}</b><br /><span class="muted small">{p.r.ownerName || "unknown"} · {ago(p.r.updatedAt)}</span></td>
+            <td><b>{p.c.name}</b><br /><span class="muted small">{p.r.ownerName || "unknown"} · {ago(p.r.updatedAt)}</span>{#if Object.keys(p.c.conditions).length}<br /><span class="cond small">{Object.entries(p.c.conditions).map(([k, c]) => (k.startsWith("custom:") ? k.slice(7) : (p.rs.conditions.find((x) => x.key === k)?.label ?? k)) + (c.stacks > 1 ? ` ${c.stacks}` : "")).join(", ")}</span>{/if}</td>
             <td class:low={p.c.resources.hp <= p.v["hp.bloodied"]}>{p.c.resources.hp}{p.c.resources.tempHp ? `+${p.c.resources.tempHp}` : ""}/{p.v["hp.max"]}</td>
             <td>{p.v.pd}</td>
             <td>{p.v.ad}</td>
@@ -220,4 +221,5 @@
   .opt { display: flex; gap: 6px; align-items: center; margin: 6px 0; font-size: 13px; }
   .opt input { width: auto; }
   .over { color: var(--bad); }
+  .cond { color: var(--warn); }
 </style>

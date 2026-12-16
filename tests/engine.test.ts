@@ -183,3 +183,12 @@ describe("attack outcome (dc20rpg 0.10.7.1 rules)", () => {
     expect(attackOutcome(rules, 15, 10, "1d8").tiers[1].damage).toBe("1d8 +1");
   });
 });
+
+import { normalizeCharacter } from "../src/engine/character";
+describe("conditions data", () => {
+  it("normalizes stored conditions and drops junk", () => {
+    const c = normalizeCharacter({ id: "x", conditions: { dazed: { stacks: 3.7, note: 5 }, bad: null, "": { stacks: 1 } } });
+    expect(c.conditions).toEqual({ dazed: { stacks: 3, note: "" } });
+    expect(normalizeCharacter({ id: "y" }).conditions).toEqual({});
+  });
+});

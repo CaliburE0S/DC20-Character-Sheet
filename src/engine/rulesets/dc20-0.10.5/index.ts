@@ -104,6 +104,19 @@ export const dc20_0_10_5: Ruleset = {
   // refilled automatically by any rest there.
   // dc20rpg 0.10.7.1 target.mjs: +1 damage per 5 over the defense (Heavy 5,
   // Brutal 10, ...), Critical on a natural 20 adds +2, a natural 1 misses.
+  combat: { stats: ["initiative", "attack", "saveDC", "speed"], groups: ["Defenses", "Saves"] },
+  // Names and stackability from dc20rpg 0.10.7.1 (config.mjs, status-config.mjs).
+  conditions: [
+    ...[
+      "Bleeding", "Burning", "Dazed", "Disoriented", "Doomed", "Exhaustion", "Exposed", "Hindered",
+      "Impaired", "Slowed", "Stunned", "Weakened",
+    ].map((label) => ({ key: label.toLowerCase(), label, stackable: true })),
+    ...[
+      "Blinded", "Charmed", "Deafened", "Frightened", "Grappled", "Immobilized", "Incapacitated",
+      "Intimidated", "Invisible", "Paralyzed", "Petrified", "Poisoned", "Prone", "Restrained", "Surprised", "Taunted",
+      "Tethered", "Terrified", "Unconscious",
+    ].map((label) => ({ key: label.toLowerCase(), label, stackable: false })),
+  ].sort((a, b) => a.label.localeCompare(b.label)),
   attackRules: { critOn: 20, critDamage: 2, critMissOn: 1, extraDamageEvery: 5 },
   rests: [
     { key: "short", label: "Short Rest", refill: ["sp"] },
