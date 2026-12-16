@@ -39,7 +39,8 @@ function request(msg: Record<string, unknown>, timeoutMs: number): Promise<any |
   return new Promise((resolve) => {
     const t = setTimeout(() => { waiting.delete(id); resolve(null); }, timeoutMs);
     waiting.set(id, (m) => {
-      if (msg.type === "ping" ? m.type === "pong" : m.type === "result" || m.type === "error") {
+      const reply = msg.type === "ping" ? m.type === "pong" : msg.type === "prepare" ? m.type === "prepared" : m.type === "result" || m.type === "error";
+      if (reply) {
         clearTimeout(t);
         waiting.delete(id);
         resolve(m);
@@ -50,7 +51,7 @@ function request(msg: Record<string, unknown>, timeoutMs: number): Promise<any |
 }
 
 export async function diceAvailable(): Promise<boolean> {
-  return !!(await request({ type: "ping" }, 600));
+  return !!(await request({ type: "ping" }, 1500));
 }
 
 /**
@@ -120,7 +121,6 @@ export async function prepare(
   advantage: "ADVANTAGE" | "DISADVANTAGE" | null,
   hidden = false,
 ): Promise<boolean> {
-  if (!(await diceAvailable())) return false;
-  ch()?.postMessage({ type: "prepare", id: crypto.randomUUID(), counts, bonus, advantage, hidden });
-  return true;
+  // Answered by the Dice background page, which opens the Dice window if needed
+  return !!(await request({ type: "prepare", counts, bonus, advantage, hidden }, 1500));
 }

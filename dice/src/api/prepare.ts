@@ -44,6 +44,7 @@ export function startPrepareListener() {
   channel.onmessage = (event: MessageEvent) => {
     if (isPrepare(event.data)) {
       localStorage.removeItem(PENDING_KEY);
+      channel.postMessage({ type: "prepared", id: event.data.id });
       applyPrepare(event.data);
     }
   };

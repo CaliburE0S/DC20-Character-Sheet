@@ -1,7 +1,7 @@
 // Shared by the Dice window and the background page (keep this file light).
 import OBR from "@owlbear-rodeo/sdk";
 import { DiceType } from "../types/DiceType";
-import { API_CHANNEL, ApiMessage, MAX_REQUESTED_DICE } from "./protocol";
+import { API_CHANNEL, API_VERSION, ApiMessage, MAX_REQUESTED_DICE } from "./protocol";
 
 export type PrepareMessage = Extract<ApiMessage, { type: "prepare" }>;
 
@@ -12,7 +12,7 @@ const DICE_TYPES: DiceType[] = ["D4", "D6", "D8", "D10", "D12", "D20", "D100"];
 
 export function isPrepare(message: unknown): message is PrepareMessage {
   const m = message as PrepareMessage;
-  if (!m || m.type !== "prepare" || typeof m.counts !== "object" || !m.counts) {
+  if (!m || m.type !== "prepare" || typeof m.id !== "string" || typeof m.counts !== "object" || !m.counts) {
     return false;
   }
   let total = 0;
@@ -29,14 +29,24 @@ export function isPrepare(message: unknown): message is PrepareMessage {
   return [undefined, null, "ADVANTAGE", "DISADVANTAGE"].includes(m.advantage);
 }
 
-/** Background page: open the Dice window when a prepare request arrives and it is closed */
+/**
+ * Background page (always running while the extension is installed): answer
+ * pings, and open the Dice window when a prepare request arrives and it is closed.
+ */
 export function startPrepareOpener() {
   if (!window.BroadcastChannel) return;
   const channel = new BroadcastChannel(API_CHANNEL);
+  const send = (message: ApiMessage) => channel.postMessage(message);
   channel.onmessage = async (event: MessageEvent) => {
-    if (!isPrepare(event.data)) return;
+    const m = event.data as ApiMessage;
+    if (m && m.type === "ping" && typeof m.id === "string") {
+      send({ type: "pong", id: m.id, version: API_VERSION });
+      return;
+    }
+    if (!isPrepare(m)) return;
+    send({ type: "prepared", id: m.id });
     if (await OBR.action.isOpen()) return; // the open window applies it itself
-    localStorage.setItem(PENDING_KEY, JSON.stringify({ at: Date.now(), message: event.data }));
+    localStorage.setItem(PENDING_KEY, JSON.stringify({ at: Date.now(), message: m }));
     await OBR.action.open();
   };
 }

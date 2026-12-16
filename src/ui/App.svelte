@@ -160,7 +160,7 @@
     const extra = r.kind === "check" && Object.values(counts)[0]! > 1 && !advantage ? `, keep the ${manual.includes("highest") ? "highest" : "lowest"} d20` : "";
     lastRoll = ok
       ? { label, text: `${manual} is set in Dice. Press Roll there${extra}.`, ok: true }
-      : { label, text: `Roll ${manual} (DC20 Dice not running)`, ok: false };
+      : { label, text: `Roll ${manual} (couldn't reach the DC20 Dice extension, is it added to this room?)`, ok: false };
   }
 
   const statusText: Record<string, string> = {

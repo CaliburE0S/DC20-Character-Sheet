@@ -52,4 +52,6 @@ export type ApiMessage =
       bonus?: number;
       advantage?: "ADVANTAGE" | "DISADVANTAGE" | null;
       hidden?: boolean;
-    };
+    }
+  /** Reply to `prepare` from the background page or the open Dice window */
+  | { type: "prepared"; id: string };
