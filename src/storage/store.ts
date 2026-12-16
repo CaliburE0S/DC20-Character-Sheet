@@ -49,11 +49,33 @@ export interface StoreState {
 
 const ROOM_DEBOUNCE_MS = 700;
 const RETRY_MS = 15000;
+const VERIFY_MS = 500;
+const VERIFY_JITTER_MS = 400;
+
+/**
+ * Merge two edits of one sheet made from the same base. Where both changed
+ * the same field, the later save wins (every client picks the same winner,
+ * so simultaneous saves settle on one result); the other value is logged.
+ */
+function mergeRecords(base: StoredRecord | undefined, ours: StoredRecord, theirs: StoredRecord) {
+  const theirsWins =
+    theirs.updatedAt > ours.updatedAt || (theirs.updatedAt === ours.updatedAt && theirs.data > ours.data);
+  const b = base ? decodeCharacter(base.data) : {};
+  const o = decodeCharacter(ours.data);
+  const t = decodeCharacter(theirs.data);
+  const m = theirsWins ? threeWayMerge(b, t, o) : threeWayMerge(b, o, t);
+  return { data: encodeCharacter(m.value as Character), conflicts: m.conflicts };
+}
+
+function sameCharacter(a: string, b: string) {
+  return a === b || JSON.stringify(decodeCharacter(a)) === JSON.stringify(decodeCharacter(b));
+}
 
 export class CharacterStore {
   state: StoreState = { records: {}, roomBytes: 0, status: "saved", message: "", conflicts: [], budget: 0, overBudget: {} };
   private partySize = DEFAULT_PARTY_SIZE;
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
+  private verifyTimers = new Set<ReturnType<typeof setTimeout>>();
   private listeners = new Set<(s: StoreState) => void>();
   /** latest authoritative room records */
   private room: Record<string, StoredRecord> = {};
@@ -169,6 +191,7 @@ export class CharacterStore {
     this.unsub?.();
     if (this.timer) clearTimeout(this.timer);
     if (this.retryTimer) clearTimeout(this.retryTimer);
+    for (const t of this.verifyTimers) clearTimeout(t);
   }
 
   character(id: string): Character | null {
@@ -246,22 +269,20 @@ export class CharacterStore {
       const out = batch.map((ours) => {
         const theirs = current[ours.id];
         const base = bases.get(ours.id);
-        if (!theirs || theirs.rev <= (base?.rev ?? 0) || theirs.data === base?.data) {
+        // Nobody else touched it since our edit's base: write ours as is.
+        if (!theirs || theirs.data === base?.data || theirs.data === ours.data) {
           return { ...ours, rev: Math.max(ours.rev, (theirs?.rev ?? 0) + 1) };
         }
         // Someone else saved since our edit started: merge field by field.
-        const merged = threeWayMerge(
-          base ? decodeCharacter(base.data) : {},
-          decodeCharacter(ours.data),
-          decodeCharacter(theirs.data),
-        );
+        const merged = mergeRecords(base, ours, theirs);
         conflicts.push(...merged.conflicts);
         return {
           ...ours,
           ownerId: theirs.ownerId,
           ownerName: theirs.ownerName,
-          rev: theirs.rev + 1,
-          data: encodeCharacter(merged.value as Character),
+          rev: Math.max(ours.rev, theirs.rev + 1),
+          updatedAt: Math.max(ours.updatedAt, theirs.updatedAt),
+          data: merged.data,
         };
       });
       // Room budget: hold back edits that would push a sheet past its share
@@ -294,6 +315,11 @@ export class CharacterStore {
           this.bases.set(r.id, r);
         }
         this.room[r.id] = r;
+        // Room writes are not atomic: someone may have written the same sheet
+        // at the same moment from the same base. Check shortly after, and
+        // merge again if our edit was overwritten.
+        const mine = batch.find((b) => b.id === r.id)!;
+        this.scheduleVerify(r, mine, bases.get(r.id));
       }
       if (conflicts.length) this.loc.logConflicts(this.roomId, conflicts);
       const held = Object.keys(overBudget).length > 0;
@@ -303,7 +329,7 @@ export class CharacterStore {
         message: held
           ? "This sheet is over its share of Owlbear room space. It is saved in this browser; shorten notes or feature text to save it to the room."
           : conflicts.length
-            ? `Merged with someone else's edit; ${conflicts.length} field(s) overlapped and your version was kept.`
+            ? `Merged with someone else's edit; ${conflicts.length} field(s) were changed by both of you and the later change was kept.`
             : "",
         conflicts,
         budget,
@@ -318,6 +344,30 @@ export class CharacterStore {
           String((e as Error)?.message ?? e),
       });
     }
+  }
+
+  private scheduleVerify(written: StoredRecord, ours: StoredRecord, base: StoredRecord | undefined) {
+    const delay = VERIFY_MS + Math.floor(Math.random() * VERIFY_JITTER_MS);
+    const t = setTimeout(async () => {
+      this.verifyTimers.delete(t);
+      if (!this.adapter || this.pending.has(written.id)) return; // a newer edit will merge anyway
+      try {
+        const { records } = await this.adapter.read();
+        const theirs = records[written.id];
+        if (!theirs || theirs.data === written.data) return;
+        // Does the room copy already include our edit?
+        const merged = mergeRecords(base, ours, theirs);
+        if (merged.conflicts.length) this.loc.logConflicts(this.roomId, merged.conflicts);
+        if (sameCharacter(merged.data, theirs.data)) return;
+        if (this.pending.has(written.id)) return;
+        this.bases.set(written.id, base);
+        this.pending.set(written.id, { ...ours, rev: Math.max(ours.rev, theirs.rev + 1) });
+        void this.flush();
+      } catch {
+        // offline: the next save or retry merges against the room anyway
+      }
+    }, delay);
+    this.verifyTimers.add(t);
   }
 
   async remove(id: string): Promise<void> {
