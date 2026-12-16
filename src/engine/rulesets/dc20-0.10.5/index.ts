@@ -55,10 +55,12 @@ export const dc20_0_10_5: Ruleset = {
     },
     {
       group: "Saves",
+      // Physical under Might + Agility, Mental under Charisma + Intelligence
+      columns: 4,
       stats: [
         ...ATTRS.map((a) => ({ key: `save.${a.key}`, label: a.label })),
-        { key: "save.physical", label: "Physical" },
-        { key: "save.mental", label: "Mental" },
+        { key: "save.physical", label: "Physical", span: 2 },
+        { key: "save.mental", label: "Mental", span: 2 },
       ],
     },
     {

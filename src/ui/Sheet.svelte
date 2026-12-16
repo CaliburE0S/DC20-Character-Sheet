@@ -90,8 +90,10 @@
       <h2>{g.group}</h2>
       <div class="tiles" style={g.columns ? `grid-template-columns: repeat(${g.columns}, 1fr)` : undefined}>
         {#each g.stats as s}
-          <StatTile label={s.label} b={sheet.breakdown[s.key]} {editable} onoverride={(v) => setOverride(s.key, v)}
-            onroll={onroll && rollable(s.key) ? () => (s.key === "attack" ? attack(s.label, sheet.values[s.key], "") : roll(s.label + (s.key.startsWith("save.") ? " save" : ""), sheet.values[s.key])) : undefined} />
+          <div class="cell" style={s.span ? `grid-column: span ${s.span}` : undefined}>
+            <StatTile label={s.label} b={sheet.breakdown[s.key]} {editable} onoverride={(v) => setOverride(s.key, v)}
+              onroll={onroll && rollable(s.key) ? () => (s.key === "attack" ? attack(s.label, sheet.values[s.key], "") : roll(s.label + (s.key.startsWith("save.") ? " save" : ""), sheet.values[s.key])) : undefined} />
+          </div>
         {/each}
       </div>
     {/each}
@@ -175,6 +177,7 @@
   .attr input { text-align: center; font-size: 18px; font-weight: 600; }
   .die { font-size: 12px; padding: 2px 6px; width: 100%; }
   .final { color: var(--accent); font-weight: 600; font-size: 12px; }
+  .cell { display: grid; }
   .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 6px; }
   .derived { margin-top: 14px; }
   .derived summary { cursor: pointer; color: var(--muted); margin-bottom: 8px; }
