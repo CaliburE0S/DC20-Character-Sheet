@@ -7,6 +7,9 @@
   import { download, fromExportFile, safeFileName, toExportFile } from "../storage/files";
   import Sheet from "./Sheet.svelte";
   import GmView from "./GmView.svelte";
+  import RollBar from "./RollBar.svelte";
+  import type { RollRequest } from "./roll";
+  import { checkDice, parseFormula, roll as rollDice } from "../obr/dice";
 
   // One character per player. The GM also gets a Party tab to view, back up
   // and restore everyone's sheets.
@@ -85,6 +88,33 @@
     viewingId = null;
   }
 
+  // Rolling: the sheet asks the patched Dice extension to throw real dice.
+  // If it isn't running, we only show what to roll (no dice are faked).
+  let edge = $state(0);
+  let hiddenRoll = $state(false);
+  let lastRoll = $state<{ label: string; text: string; ok: boolean } | null>(null);
+  const sgn = (n: number) => (n >= 0 ? `+${n}` : `${n}`);
+  async function onroll(r: RollRequest) {
+    const label = r.label.replace(/^.*?: /, "");
+    let req;
+    let manual: string;
+    if (r.kind === "check") {
+      const n = 1 + Math.abs(edge);
+      manual = `${n > 1 ? `${n}d20 keep ${edge > 0 ? "highest" : "lowest"}` : "d20"} ${sgn(r.modifier)}`;
+      req = checkDice(r.modifier, edge);
+      edge = 0;
+    } else {
+      manual = r.formula;
+      req = parseFormula(r.formula);
+      if (!req) { lastRoll = { label, text: `Roll ${manual}`, ok: false }; return; }
+    }
+    lastRoll = { label, text: "rolling…", ok: true };
+    const res = await rollDice(req, hiddenRoll);
+    lastRoll = res.ok
+      ? { label, text: String(res.total), ok: true }
+      : { label, text: res.reason === "no-dice" ? `Roll ${manual} (DC20 Dice not running)` : `Roll ${manual} (${res.message})`, ok: false };
+  }
+
   const statusText: Record<string, string> = {
     saved: "Saved to room",
     saving: "Saving…",
@@ -140,7 +170,8 @@
           {/each}
         </div>
       {/if}
-      <Sheet character={shown} {editable} onchange={(c) => store!.save(c)} />
+      {#if tab === "mine"}<RollBar bind:edge bind:hidden={hiddenRoll} last={lastRoll} />{/if}
+      <Sheet character={shown} {editable} onchange={(c) => store!.save(c)} onroll={tab === "mine" ? onroll : undefined} />
       <footer class="row">
         <button onclick={exportShown}>Export JSON</button>
         {#if editable}<button onclick={() => fileInput?.click()}>Import JSON</button>{/if}

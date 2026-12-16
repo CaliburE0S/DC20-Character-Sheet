@@ -1,0 +1,17 @@
+{
+  "name": "Dice (DC20 sheet)",
+  "version": "2.1.1",
+  "manifest_version": 1,
+  "author": "CaliburE0S, based on Dice by Owlbear Rodeo and dnd-dice by maxcrash72",
+  "homepage_url": "https://github.com/CaliburE0S/DC20-Character-Sheet/tree/main/dice",
+  "icon": "https://calibure0s.github.io/DC20-Character-Sheet/dice/logo.png",
+  "description": "The official Owlbear 3D dice, with a roll API so the DC20 character sheet can throw real dice.",
+  "action": {
+    "title": "Dice",
+    "icon": "https://calibure0s.github.io/DC20-Character-Sheet/dice/icon.svg",
+    "popover": "https://calibure0s.github.io/DC20-Character-Sheet/dice/",
+    "height": 700,
+    "width": 375
+  },
+  "background_url": "https://calibure0s.github.io/DC20-Character-Sheet/dice/background.html"
+}

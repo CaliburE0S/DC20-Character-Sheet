@@ -5,6 +5,14 @@ A DC20 (Beta 0.10.5) character sheet extension for [Owlbear Rodeo](https://www.o
 **Install in Owlbear:** Profile → Add Extension → paste
 `https://calibure0s.github.io/DC20-Character-Sheet/manifest.json`
 
+## Dice
+
+Clicking a check, save, skill or attack rolls real 3D dice through a patched copy of Owlbear's official **Dice** extension (in [`dice/`](dice/), GPL-3.0). Install it **instead of** the official Dice:
+
+`https://calibure0s.github.io/DC20-Character-Sheet/dice/manifest.json`
+
+If it isn't installed, the sheet shows what to roll (for example `2d20 keep highest +5`) and never fakes a roll.
+
 ## Where your character is saved
 
 Every change is saved automatically in several places:
@@ -35,4 +43,6 @@ npm run build
 
 ## Credits and licenses
 
-Rules logic will be adapted from the [DC20 Foundry VTT system](https://github.com/pazindorb/dc20rpg) by Patryk Błoniarz (MIT). No DC20 rule text is bundled. DC20 is a game by The Dungeon Coach.
+The `dice/` folder is a separate GPL-3.0 program: Dice by Owlbear Rodeo, with the roll API from maxcrash72/dnd-dice.
+
+Rules logic is adapted from the [DC20 Foundry VTT system](https://github.com/pazindorb/dc20rpg) by Patryk Błoniarz (MIT). No DC20 rule text is bundled. DC20 is a game by The Dungeon Coach.

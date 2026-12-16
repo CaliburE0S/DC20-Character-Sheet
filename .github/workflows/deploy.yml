@@ -23,10 +23,17 @@ jobs:
         with:
           node-version: 22
           cache: npm
+          cache-dependency-path: package-lock.json
       - run: npm ci
       - run: npm run check
       - run: npm test
       - run: npm run build
+      # Patched official Dice (GPL-3.0), served at /DC20-Character-Sheet/dice/
+      - run: yarn install --frozen-lockfile
+        working-directory: dice
+      - run: yarn build
+        working-directory: dice
+      - run: cp -r dice/dist dist/dice
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist
