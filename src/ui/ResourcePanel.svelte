@@ -10,15 +10,8 @@
     onchange: (c: Character) => void;
   } = $props();
 
-  type Track = "hp" | "tempHp" | "sp" | "mp" | "grit" | "restPoints";
-  const tracks: { key: Track; label: string; max?: string }[] = [
-    { key: "hp", label: "HP", max: "hp.max" },
-    { key: "tempHp", label: "Temp HP" },
-    { key: "sp", label: "Stamina", max: "sp.max" },
-    { key: "mp", label: "Mana", max: "mp.max" },
-    { key: "grit", label: "Grit", max: "grit.max" },
-    { key: "restPoints", label: "Rest Points", max: "restPoints.max" },
-  ];
+  // The ruleset decides which resources exist (0.11 has no Grit).
+  const tracks = $derived(sheet.ruleset.resources);
   let amount = $state("");
   let confirmRest = $state<string | null>(null);
   const v = $derived(sheet.values);

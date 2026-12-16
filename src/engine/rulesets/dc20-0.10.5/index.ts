@@ -1,8 +1,8 @@
 // DC20 Beta 0.10.5, PRELIMINARY ruleset.
 //
-// Fundamentals only, enough to build and test the sheet. Full rules
-// (classes, ancestries, trades, conditions, equipment properties) are
-// deliberately deferred to the 0.11 ruleset.
+// Core math, skills, trades, conditions and attack tiers as implemented in
+// dc20rpg 0.10.7.1. Class/ancestry data and equipment properties are entered
+// by hand (HP/SP/MP bases, modifiers) rather than looked up.
 //
 // Formulas are ported from the DC20 Foundry VTT system
 // (https://github.com/pazindorb/dc20rpg, MIT, (c) 2024 Patryk Błoniarz),
@@ -11,6 +11,7 @@
 // CharKeeper's DC20 0.10.5 implementation (formulas only, no code copied).
 
 import type { Ruleset } from "../../ruleset";
+import { deriveTrades, exhaustionPart, masteryLimit, TRADES_0_10 } from "../shared";
 
 const ATTRS = [
   { key: "mig", label: "Might" },
@@ -42,6 +43,15 @@ export const dc20_0_10_5: Ruleset = {
   label: "DC20 Beta 0.10.5 (preliminary)",
   attributes: ATTRS,
   skills: SKILLS,
+  trades: TRADES_0_10,
+  resources: [
+    { key: "hp", label: "HP", max: "hp.max" },
+    { key: "tempHp", label: "Temp HP" },
+    { key: "sp", label: "Stamina", max: "sp.max" },
+    { key: "mp", label: "Mana", max: "mp.max" },
+    { key: "grit", label: "Grit", max: "grit.max" },
+    { key: "restPoints", label: "Rest Points", max: "restPoints.max" },
+  ],
   layout: [
     {
       group: "Core",
@@ -51,6 +61,7 @@ export const dc20_0_10_5: Ruleset = {
         { key: "initiative", label: "Initiative" },
         { key: "attack", label: "Attack / Spell Check" },
         { key: "saveDC", label: "Save DC" },
+        { key: "languageCheck", label: "Language Check" },
       ],
     },
     {
@@ -102,8 +113,6 @@ export const dc20_0_10_5: Ruleset = {
   // Which resources each rest refills, from the Foundry system's resource
   // `refresh` defaults (dataModel/fields/actor/resources.mjs). HP is not
   // refilled automatically by any rest there.
-  // dc20rpg 0.10.7.1 target.mjs: +1 damage per 5 over the defense (Heavy 5,
-  // Brutal 10, ...), Critical on a natural 20 adds +2, a natural 1 misses.
   combat: { stats: ["initiative", "attack", "saveDC", "speed"], groups: ["Defenses", "Saves"] },
   // Names and stackability from dc20rpg 0.10.7.1 (config.mjs, status-config.mjs).
   conditions: [
@@ -117,7 +126,16 @@ export const dc20_0_10_5: Ruleset = {
       "Tethered", "Terrified", "Unconscious",
     ].map((label) => ({ key: label.toLowerCase(), label, stackable: false })),
   ].sort((a, b) => a.label.localeCompare(b.label)),
-  attackRules: { critOn: 20, critDamage: 2, critMissOn: 1, extraDamageEvery: 5 },
+  // dc20rpg 0.10.7.1 target.mjs: +1 damage per 5 over the defense (Heavy 5,
+  // Brutal 10, ...), Critical on a natural 20 adds +2, a natural 1 misses.
+  attackRules: {
+    critOn: 20,
+    critMissOn: 1,
+    critDamage: () => 2,
+    tierStep: 5,
+    tierDamage: (tier) => tier,
+    beyondBrutalEvery: 5,
+  },
   rests: [
     { key: "short", label: "Short Rest", refill: ["sp"] },
     { key: "long", label: "Long Rest", refill: ["sp", "mp", "grit", "restPoints"] },
@@ -131,17 +149,21 @@ export const dc20_0_10_5: Ruleset = {
     // Attributes: characters can't go below -2.
     for (const a of ATTRS) calc.stat(`attr.${a.key}`, Math.max(c.attributes[a.key as keyof typeof c.attributes] ?? 0, -2));
     const attr = (k: string) => calc.get(`attr.${k}`);
+    // Exhaustion (conditions tracker) lowers checks and saves.
+    const exh = exhaustionPart(c);
+    for (const a of ATTRS) calc.stat(`check.${a.key}`, attr(a.key), exh);
 
     const cm = calc.stat("cm", Math.ceil(level / 2));
     const prime = calc.stat("prime", Math.max(...ATTRS.map((a) => attr(a.key))));
 
     // Saves: attribute + Combat Mastery (save mastery is on by default for characters).
-    for (const a of ATTRS) calc.stat(`save.${a.key}`, attr(a.key) + cm);
+    for (const a of ATTRS) calc.stat(`save.${a.key}`, attr(a.key) + cm, exh);
     calc.stat("save.physical", Math.max(calc.get("save.mig"), calc.get("save.agi")));
     calc.stat("save.mental", Math.max(calc.get("save.int"), calc.get("save.cha")));
 
     calc.stat("initiative", attr("agi") + cm);
-    calc.stat("attack", prime + cm);
+    calc.stat("attack", prime + cm, exh);
+    calc.stat("languageCheck", Math.max(calc.get("check.int"), calc.get("check.cha")));
     calc.stat("saveDC", 10 + prime + cm);
 
     // Defenses: standard formulas, then Heavy/Brutal thresholds.
@@ -169,13 +191,14 @@ export const dc20_0_10_5: Ruleset = {
     calc.stat("jump", Math.max(attr("agi"), 1));
 
     // Skills: attribute + 2 x mastery. Mastery cap rises every 5 levels.
-    const masteryLimit = Math.min(1 + Math.floor(level / 5), MAX_MASTERY);
+    const limit = Math.min(masteryLimit(level), MAX_MASTERY);
     for (const s of SKILLS) {
       const mastery = c.skills[s.key] ?? 0;
-      if (mastery > masteryLimit) warnings.push(`${s.label} mastery ${mastery} is above the level ${level} limit of ${masteryLimit}.`);
+      if (mastery > limit) warnings.push(`${s.label} mastery ${mastery} is above the level ${level} limit of ${limit}.`);
       const base = s.attribute === "prime" ? prime : attr(s.attribute);
-      calc.stat(`skill.${s.key}`, base + 2 * mastery);
+      calc.stat(`skill.${s.key}`, base + 2 * mastery, exh);
     }
+    deriveTrades(c, calc, TRADES_0_10, attr, exh, warnings);
     return warnings;
   },
 };

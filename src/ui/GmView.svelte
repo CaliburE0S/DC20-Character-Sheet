@@ -3,7 +3,7 @@
   import { decodeCharacter, type StoredRecord } from "../storage/record";
   import { download, fromExportFile, toExportFile } from "../storage/files";
   import { ROOM_LIMIT_BYTES, recordBytes, roomLevel } from "../obr/room";
-  import { computeSheet } from "../engine";
+  import { computeSheet, RULESETS, selectableRulesets, switchRuleset } from "../engine";
   import { createCharacter } from "../engine/character";
   import { setSettings, type RoomSettings } from "../obr/settings";
   import { loadNpcs, saveNpc } from "../storage/npcs";
@@ -30,6 +30,20 @@
   }
   async function toggle(key: keyof RoomSettings) {
     try { await setSettings({ ...settings, [key]: !settings[key] }); } catch (e) { importMsg = String(e); }
+  }
+
+  // Switch every party sheet to one rules version (reversible: nothing is deleted).
+  let bulkTo = $state("");
+  let bulkConfirm = $state(false);
+  function switchAll() {
+    let n = 0;
+    for (const p of party) {
+      if (p.c.ruleset === bulkTo) continue;
+      store.save(switchRuleset(p.c, bulkTo));
+      n++;
+    }
+    importMsg = `Switched ${n} sheet(s) to ${RULESETS[bulkTo]?.label}.`;
+    bulkConfirm = false;
   }
 
   const pct = $derived(Math.round((data.roomBytes / ROOM_LIMIT_BYTES) * 100));
@@ -104,7 +118,7 @@
   <h2>Party</h2>
   {#if party.length}
     <table>
-      <thead><tr><th>Character</th><th>HP</th><th>PD</th><th>AD</th><th>SP</th><th>MP</th><th>Grit</th></tr></thead>
+      <thead><tr><th>Character</th><th>HP</th><th>PD</th><th>AD</th><th>SP</th><th>MP</th><th>Grit</th><th>Rules</th></tr></thead>
       <tbody>
         {#each party as p (p.r.id)}
           <tr onclick={() => onopen(p.r.id)} title="Open sheet">
@@ -114,7 +128,8 @@
             <td>{p.v.ad}</td>
             <td>{p.c.resources.sp}/{p.v["sp.max"]}</td>
             <td>{p.c.resources.mp}/{p.v["mp.max"]}</td>
-            <td>{p.c.resources.grit}/{p.v["grit.max"]}</td>
+            <td>{p.v["grit.max"] === undefined ? "–" : `${p.c.resources.grit}/${p.v["grit.max"]}`}</td>
+            <td class="small">{p.rs.id.replace("dc20-", "")}{p.rs.preview ? " draft" : ""}</td>
           </tr>
         {/each}
       </tbody>
@@ -187,6 +202,19 @@
     <summary>Optional features</summary>
     <label class="opt"><input type="checkbox" checked={settings.npcs} onchange={() => toggle("npcs")} /> NPC sheets (GM only, kept private in your browser)</label>
     <label class="opt"><input type="checkbox" checked={settings.tokens} onchange={() => toggle("tokens")} /> Token links (right-click a token to link or open a sheet)</label>
+    <label class="opt"><input type="checkbox" checked={settings.previewRules} onchange={() => toggle("previewRules")} /> Preview rules (DC20 0.11 draft; players can switch their sheet at the bottom of it)</label>
+    {#if settings.previewRules && party.length}
+      <div class="row opt">
+        Switch every party sheet to
+        <select bind:value={bulkTo}>
+          <option value="">choose rules…</option>
+          {#each selectableRulesets(true) as r}<option value={r.id}>{r.label}</option>{/each}
+        </select>
+        {#if bulkTo && !bulkConfirm}<button onclick={() => (bulkConfirm = true)}>Switch all</button>{/if}
+        {#if bulkTo && bulkConfirm}<button class="primary" onclick={switchAll}>Confirm: switch {party.filter((p) => p.c.ruleset !== bulkTo).length} sheet(s)</button><button onclick={() => (bulkConfirm = false)}>Cancel</button>{/if}
+      </div>
+      <p class="muted small">Switching keeps all data. Anything the new rules don't use stays saved and returns if you switch back. Take a backup first anyway.</p>
+    {/if}
   </details>
 
   {#if conflicts.length}

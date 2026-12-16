@@ -2,15 +2,17 @@ import OBR from "@owlbear-rodeo/sdk";
 import { EXT_ID } from "./room";
 import { DEFAULT_PARTY_SIZE } from "../storage/budget";
 
-// Room-wide feature switches, set by the GM. Both are OFF by default; the
+// Room-wide feature switches, set by the GM. All are OFF by default; the
 // code paths stay dormant until the GM turns them on in the Party tab.
 export interface RoomSettings {
   npcs: boolean;
   tokens: boolean;
+  /** Let sheets switch to preview (draft) rules versions, e.g. DC20 0.11 draft */
+  previewRules: boolean;
   /** Sheets the room space is shared between (room budget) */
   partySize: number;
 }
-export const DEFAULT_SETTINGS: RoomSettings = { npcs: false, tokens: false, partySize: DEFAULT_PARTY_SIZE };
+export const DEFAULT_SETTINGS: RoomSettings = { npcs: false, tokens: false, previewRules: false, partySize: DEFAULT_PARTY_SIZE };
 const KEY = `${EXT_ID}/settings`;
 
 export function settingsFromMeta(meta: Record<string, unknown>): RoomSettings {
@@ -19,6 +21,7 @@ export function settingsFromMeta(meta: Record<string, unknown>): RoomSettings {
   return {
     npcs: !!s?.npcs,
     tokens: !!s?.tokens,
+    previewRules: !!s?.previewRules,
     partySize: Number.isInteger(size) && size >= 1 && size <= 12 ? size : DEFAULT_PARTY_SIZE,
   };
 }

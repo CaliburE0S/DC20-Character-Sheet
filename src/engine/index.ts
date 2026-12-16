@@ -4,11 +4,18 @@ import { Calc, type Breakdown, type Modifier } from "./calc";
 import type { Character } from "./character";
 import type { Ruleset } from "./ruleset";
 import { dc20_0_10_5 } from "./rulesets/dc20-0.10.5";
+import { dc20_0_11 } from "./rulesets/dc20-0.11";
 
 export const RULESETS: Record<string, Ruleset> = {
   [dc20_0_10_5.id]: dc20_0_10_5,
+  [dc20_0_11.id]: dc20_0_11,
 };
+/** Default for new characters. Preview rulesets are never the default. */
 export const LATEST_RULESET = dc20_0_10_5.id;
+/** Rulesets players can pick: stable ones, plus previews when the GM allows them. */
+export function selectableRulesets(allowPreview: boolean): Ruleset[] {
+  return Object.values(RULESETS).filter((r) => allowPreview || !r.preview);
+}
 
 export interface ComputedSheet {
   ruleset: Ruleset;
@@ -59,3 +66,4 @@ export function computeSheet(c: Character): ComputedSheet {
 export type { Modifier, Breakdown } from "./calc";
 export type { Ruleset } from "./ruleset";
 export { attackOutcome, flatDamage, type AttackOutcome } from "./attack";
+export { switchRuleset } from "./switchRuleset";

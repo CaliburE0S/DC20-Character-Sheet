@@ -19,24 +19,24 @@ export interface AttackOutcome {
  * Outcome of an attack check total against an unknown defense. The player
  * doesn't know the target's PD/AD, so list what each tier needs.
  */
-export function attackOutcome(rules: AttackRules, total: number, natural: number, damage: string): AttackOutcome {
+export function attackOutcome(rules: AttackRules, total: number, natural: number, damage: string, level = 1): AttackOutcome {
   const crit = natural >= rules.critOn;
   const critMiss = !crit && natural <= rules.critMissOn;
   const base = flatDamage(damage);
-  const critExtra = crit ? rules.critDamage : 0;
+  const critExtra = crit ? rules.critDamage(level) : 0;
   const dmg = (extra: number) => {
     const plus = extra + critExtra;
     if (base !== null) return String(base + plus);
     const text = damage.trim() || "damage";
     return plus ? `${text} +${plus}` : text;
   };
-  const step = rules.extraDamageEvery;
+  const step = rules.tierStep;
   const tiers = critMiss
     ? []
     : [
         { label: crit ? "Critical hit" : "Hit", maxDefense: total, damage: dmg(0) },
-        { label: crit ? "Critical Heavy" : "Heavy hit", maxDefense: total - step, damage: dmg(1) },
-        { label: crit ? "Critical Brutal" : "Brutal hit", maxDefense: total - 2 * step, damage: dmg(2) },
+        { label: crit ? "Critical Heavy" : "Heavy hit", maxDefense: total - step, damage: dmg(rules.tierDamage(1, level)) },
+        { label: crit ? "Critical Brutal" : "Brutal hit", maxDefense: total - 2 * step, damage: dmg(rules.tierDamage(2, level)) },
       ];
   return { crit, critMiss, tiers };
 }

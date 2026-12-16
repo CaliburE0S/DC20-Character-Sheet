@@ -10,13 +10,15 @@
   import type { RollRequest } from "./roll";
   import ConditionList from "./ConditionList.svelte";
   import HelpTab from "./HelpTab.svelte";
-  import type { Ruleset } from "../engine";
+  import { switchRuleset, type Ruleset } from "../engine";
 
-  let { character, editable, onchange, onroll }: {
+  let { character, editable, onchange, onroll, rulesets = [] }: {
     character: Character;
     editable: boolean;
     onchange: (c: Character) => void;
     onroll?: (r: RollRequest) => void;
+    /** Rules versions this sheet may switch to (more than one only when the GM allows preview rules). */
+    rulesets?: Ruleset[];
   } = $props();
 
   // All rules math happens in the engine; this component only displays it.
@@ -51,6 +53,14 @@
   const sign = (n: number) => (n >= 0 ? `+${n}` : `${n}`);
   const attack = (label: string, modifier: number, damage: string) => onroll?.({ kind: "attack", label: `${character.name}: ${label}`, modifier, damage });
   const roll = (label: string, modifier: number) => onroll?.({ kind: "check", label: `${character.name}: ${label}`, modifier });
+  // Rules versions offered in the header: the allowed ones, plus this sheet's own.
+  const rulesChoices = $derived(rulesets.some((r) => r.id === rs.id) ? rulesets : [rs, ...rulesets]);
+  let confirmRules = $state<string | null>(null);
+  function setSavePoints(key: string, n: number) {
+    const sp = { ...character.savePoints };
+    if (n) sp[key] = n; else delete sp[key];
+    set("savePoints", sp);
+  }
 </script>
 
 
@@ -114,16 +124,27 @@
     <div class="attrs">
       {#each rs.attributes as a}
         {@const final = sheet.values[`attr.${a.key}`]}
+        {@const check = sheet.values[`check.${a.key}`] ?? final}
         <div class="attr">
           <span class="lbl">{a.label}</span>
           <input type="number" value={character.attributes[a.key as AttributeKey]} disabled={!editable}
             oninput={(e) => setAttr(a.key, e.currentTarget.value)}
             onblur={(e) => (e.currentTarget.value = String(character.attributes[a.key as AttributeKey]))} />
           {#if final !== character.attributes[a.key as AttributeKey]}<span class="final">→ {final}</span>{/if}
-          {#if onroll}<button class="die" title="Roll {a.label} check" onclick={() => roll(`${a.label} check`, final)}>🎲 {sign(final)}</button>{/if}
+          {#if onroll}<button class="die" title="Roll {a.label} check" onclick={() => roll(`${a.label} check`, check)}>🎲 {sign(check)}</button>{/if}
+          {#if rs.savePoints}
+            <label class="sp" title="Save Points on this attribute's save (up to {rs.savePoints.perAttributeMax})">Save pts
+              <select value={character.savePoints[a.key] ?? 0} disabled={!editable} onchange={(e) => setSavePoints(a.key, Number(e.currentTarget.value))}>
+                {#each Array.from({ length: rs.savePoints.perAttributeMax + 1 }, (_, i) => i) as i}<option value={i}>{i}</option>{/each}
+              </select></label>
+          {/if}
         </div>
       {/each}
     </div>
+
+    {#if rs.savePoints}
+      <p class="muted small" class:over={sheet.values["savePoints.left"] < 0}>Save Points left: {sheet.values["savePoints.left"]} of {sheet.values["savePoints.max"]}</p>
+    {/if}
 
     <h2>Resources</h2>
     <ResourcePanel {character} {sheet} {editable} {onchange} />
@@ -175,6 +196,7 @@
             onchange={(e) => set("skills", { ...character.skills, [s.key]: Number(e.currentTarget.value) })}>
             {#each MASTERY as m, i}<option value={i}>{m}</option>{/each}
           </select>
+          {#if sheet.values[`passive.${s.key}`] !== undefined}<span class="passive" title="Passive {s.label}">{sheet.values[`passive.${s.key}`]}</span>{/if}
           {#if onroll}
             <button class="skillval" class:ov={sheet.breakdown[`skill.${s.key}`]?.override !== undefined} title="Roll {s.label}" onclick={() => roll(s.label, val)}>{sign(val)}</button>
           {:else}
@@ -183,6 +205,31 @@
         </div>
       {/each}
     </div>
+    {#if rs.skills.some((s) => sheet.values[`passive.${s.key}`] !== undefined)}<p class="muted small">The small number is the passive value (modifier + 10).</p>{/if}
+    {#if rs.trades.length}
+      {@const trained = rs.trades.filter((t) => (character.skills[`trade.${t.key}`] ?? 0) > 0)}
+      <details class="trades" open={trained.length > 0}>
+        <summary>Trades{trained.length ? ` (${trained.length} trained)` : ""}</summary>
+        <div class="skills">
+          {#each rs.trades as t}
+            {@const val = sheet.values[`trade.${t.key}`]}
+            <div class="skill row">
+              <span class="grow">{t.label} <span class="muted">({t.attributes.map((x) => x.toUpperCase()).join("/")})</span></span>
+              <select value={character.skills[`trade.${t.key}`] ?? 0} disabled={!editable}
+                onchange={(e) => set("skills", { ...character.skills, [`trade.${t.key}`]: Number(e.currentTarget.value) })}>
+                {#each MASTERY as m, i}<option value={i}>{m}</option>{/each}
+              </select>
+              {#if rs.skills.some((x) => sheet.values[`passive.${x.key}`] !== undefined)}<span class="passive" style="visibility: hidden">00</span>{/if}
+              {#if onroll}
+                <button class="skillval" title="Roll {t.label}" onclick={() => roll(t.label, val)}>{sign(val)}</button>
+              {:else}
+                <span class="skillval">{sign(val)}</span>
+              {/if}
+            </div>
+          {/each}
+        </div>
+      </details>
+    {/if}
     <p class="muted small">To add a bonus to a skill, use the Modifiers tab.</p>
   {:else if tab === "Features"}
     <FeatureList features={character.features} {editable} onchange={(f) => set("features", f)} />
@@ -200,7 +247,25 @@
     <HelpTab />
   {/if}
 
-  <p class="muted small">Rules: {rs.label}. Click a number to see how it's calculated or to override it.</p>
+  <p class="muted small">
+    Rules: {#if editable && rulesChoices.length > 1}
+      <select class="rulespick" value={rs.id} onchange={(e) => { confirmRules = e.currentTarget.value === rs.id ? null : e.currentTarget.value; }}>
+        {#each rulesChoices as r}<option value={r.id}>{r.label}</option>{/each}
+      </select>
+    {:else}{rs.label}{/if}. Click a number to see how it's calculated or to override it.
+  </p>
+  {#if confirmRules}
+    {@const to = rulesChoices.find((r) => r.id === confirmRules)}
+    <div class="rulesconfirm">
+      <p>Switch this sheet to <b>{to?.label}</b>? Nothing is deleted: anything the new rules don't use is kept and comes back if you switch back.</p>
+      {#if to?.notes?.length}<ul>{#each to.notes as n}<li>{n}</li>{/each}</ul>{/if}
+      <button class="primary" onclick={() => { onchange(switchRuleset(character, confirmRules!)); confirmRules = null; }}>Switch</button>
+      <button onclick={() => (confirmRules = null)}>Cancel</button>
+    </div>
+  {/if}
+  {#if rs.preview && rs.notes?.length}
+    <details class="small"><summary>What's different in {rs.label}</summary><ul>{#each rs.notes as n}<li>{n}</li>{/each}</ul></details>
+  {/if}
 </section>
 
 <style>
@@ -225,6 +290,14 @@
   .skill select { width: 130px; }
   .skillval { min-width: 44px; text-align: center; font-weight: 600; }
   .skillval.ov { color: var(--warn); }
+  .passive { min-width: 26px; text-align: center; font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 4px; }
+  .trades { margin-top: 12px; }
+  .trades summary { cursor: pointer; color: var(--muted); margin-bottom: 6px; }
+  .attr .sp { flex-direction: row; align-items: center; gap: 4px; font-size: 11px; white-space: nowrap; }
+  .attr .sp select { padding: 1px 2px; width: auto; }
+  .rulespick { display: inline-block; width: auto; padding: 1px 4px; }
+  .over { color: var(--warn); }
+  .rulesconfirm { border: 1px solid var(--warn); border-radius: 8px; padding: 8px; font-size: 12px; }
   .attack { padding: 6px 0; border-bottom: 1px solid var(--line); }
   .attack .math { display: block; }
   .combat-top { margin-top: 12px; }

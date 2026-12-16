@@ -11,7 +11,7 @@
   import RollBar from "./RollBar.svelte";
   import type { RollRequest } from "./roll";
   import { countDice, parseFormula, prepare as prepareDice, waitForResult, type DiceCounts } from "../obr/dice";
-  import { attackOutcome, getRuleset, LATEST_RULESET } from "../engine";
+  import { attackOutcome, getRuleset, LATEST_RULESET, selectableRulesets } from "../engine";
   import type { LastRoll } from "./RollBar.svelte";
   import { DEFAULT_SETTINGS, getSettings, onSettingsChange, type RoomSettings } from "../obr/settings";
   import { onOpenRequest, setLastOpened, takeOpenRequest, type TokenLink } from "../obr/tokens";
@@ -178,11 +178,11 @@
       return;
     }
     const rules = getRuleset(shown?.ruleset ?? LATEST_RULESET).attackRules;
-    const out = attackOutcome(rules, res.total, natural, r.damage);
+    const out = attackOutcome(rules, res.total, natural, r.damage, shown?.level ?? 1);
     const detail = [`d20 ${natural} ${sgn(r.modifier)}${out.crit ? ", natural 20: critical" : ""}`];
     if (out.critMiss) detail.push("Natural 1: critical miss, no damage.");
     for (const t of out.tiers) detail.push(`${t.label} (defense ${t.maxDefense} or less): ${t.damage} damage`);
-    if (!out.critMiss) detail.push(`+1 more damage for every further ${rules.extraDamageEvery} over.`);
+    if (!out.critMiss && rules.beyondBrutalEvery) detail.push(`+1 more damage for every further ${rules.beyondBrutalEvery} over.`);
     lastRoll = { label, text: String(res.total), ok: true, detail };
   }
 
@@ -269,7 +269,8 @@
         </div>
       {/if}
       {#if tab === "mine"}<RollBar bind:edge bind:hidden={hiddenRoll} last={lastRoll} />{/if}
-      <Sheet character={shown} {editable} onchange={(c) => store!.save(c)} onroll={tab === "mine" ? onroll : undefined} />
+      <Sheet character={shown} {editable} onchange={(c) => store!.save(c)} onroll={tab === "mine" ? onroll : undefined}
+        rulesets={selectableRulesets(settings.previewRules)} />
       <footer class="row">
         <button onclick={exportShown}>Export JSON</button>
         {#if editable}<button onclick={() => fileInput?.click()}>Import JSON</button>{/if}

@@ -1,0 +1,79 @@
+// Helpers shared by DC20 rulesets. Only mechanics that are identical in every
+// ruleset that uses them live here; anything version-specific stays in the
+// ruleset's own folder.
+import type { Calc } from "../calc";
+import type { Character } from "../character";
+
+export type Part = { label: string; value: number };
+
+/** Stacks of a condition on the sheet (conditions tracker), 0 if absent. */
+export function conditionStacks(c: Character, key: string): number {
+  return c.conditions?.[key]?.stacks ?? 0;
+}
+
+/**
+ * Exhaustion: in dc20rpg (0.10.7.1 and the 0.11 branch) each stack lowers
+ * attribute checks, saves, skills and Prime-based checks by 1.
+ */
+export function exhaustionPart(c: Character): Part[] {
+  const n = conditionStacks(c, "exhaustion");
+  return n ? [{ label: "Exhaustion", value: -n }] : [];
+}
+
+/** Skill/trade mastery limit: 1 + 1 per 5 levels, capped at Grandmaster (5). */
+export function masteryLimit(level: number): number {
+  return Math.min(1 + Math.floor(level / 5), 5);
+}
+
+/**
+ * Trade skills: attribute (or the highest of several) + 2 x mastery.
+ * Mastery is stored in `c.skills["trade.<key>"]`.
+ */
+export function deriveTrades(
+  c: Character,
+  calc: Calc,
+  trades: { key: string; label: string; attributes: string[] }[],
+  attrValue: (k: string) => number,
+  exhaustion: Part[],
+  warnings: string[],
+) {
+  const limit = masteryLimit(c.level);
+  for (const t of trades) {
+    const mastery = c.skills[`trade.${t.key}`] ?? 0;
+    if (mastery > limit) warnings.push(`${t.label} mastery ${mastery} is above the level ${c.level} limit of ${limit}.`);
+    const base = Math.max(...t.attributes.map(attrValue));
+    calc.stat(`trade.${t.key}`, base + 2 * mastery, exhaustion);
+  }
+}
+
+/** Trades in dc20rpg 0.10.7.1 (settings/skillConfig.mjs); 0.11 adds Animal Handling. */
+export const TRADES_0_10 = [
+  { key: "arc", label: "Arcana", attributes: ["int"] },
+  { key: "his", label: "History", attributes: ["int"] },
+  { key: "nat", label: "Nature", attributes: ["int"] },
+  { key: "occ", label: "Occultism", attributes: ["int"] },
+  { key: "rel", label: "Religion", attributes: ["int"] },
+  { key: "eng", label: "Engineering", attributes: ["int"] },
+  { key: "alc", label: "Alchemy", attributes: ["int", "agi"] },
+  { key: "bla", label: "Blacksmithing", attributes: ["mig"] },
+  { key: "bre", label: "Brewing", attributes: ["int", "agi", "cha"] },
+  { key: "cap", label: "Carpentry", attributes: ["mig", "agi"] },
+  { key: "car", label: "Cartography", attributes: ["int", "agi"] },
+  { key: "coo", label: "Cooking", attributes: ["int", "agi", "cha"] },
+  { key: "cry", label: "Cryptography", attributes: ["int"] },
+  { key: "dis", label: "Disguise", attributes: ["cha", "agi"] },
+  { key: "gam", label: "Gaming", attributes: ["int", "cha"] },
+  { key: "gla", label: "Glassblower", attributes: ["mig", "agi"] },
+  { key: "her", label: "Herbalism", attributes: ["int"] },
+  { key: "ill", label: "Illustration", attributes: ["agi"] },
+  { key: "jew", label: "Jeweler", attributes: ["agi"] },
+  { key: "lea", label: "Leatherworking", attributes: ["agi"] },
+  { key: "loc", label: "Lockpicking", attributes: ["int", "agi"] },
+  { key: "mas", label: "Masonry", attributes: ["mig"] },
+  { key: "mus", label: "Musician", attributes: ["agi", "cha"] },
+  { key: "scu", label: "Sculpting", attributes: ["agi"] },
+  { key: "the", label: "Theatre", attributes: ["cha"] },
+  { key: "tin", label: "Tinkering", attributes: ["agi", "int"] },
+  { key: "wea", label: "Weaving", attributes: ["agi"] },
+  { key: "veh", label: "Vehicles", attributes: ["int", "agi", "mig"] },
+];

@@ -44,6 +44,8 @@ export interface Character {
    * An object (not a list) so two people toggling different conditions merge.
    */
   conditions: Record<string, ActiveCondition>;
+  /** Save Points assigned per attribute (rulesets that have them, e.g. 0.11). */
+  savePoints: Record<string, number>;
   /** Fields from other schema/ruleset versions are preserved, never dropped. */
   [extra: string]: unknown;
 }
@@ -115,6 +117,7 @@ export function createCharacter(kind: Character["kind"] = "pc"): Character {
     items: [],
     notes: "",
     conditions: {},
+    savePoints: {},
   };
 }
 
@@ -160,6 +163,7 @@ export function normalizeCharacter(raw: unknown): Character {
       : [],
     notes: str(r.notes, ""),
     conditions: normConditions(r.conditions),
+    savePoints: numMap(r.savePoints),
   };
 }
 

@@ -163,8 +163,9 @@ describe("resources", () => {
 });
 
 import { attackOutcome, flatDamage } from "../src/engine";
+import { dc20_0_10_5 } from "../src/engine/rulesets/dc20-0.10.5";
 describe("attack outcome (dc20rpg 0.10.7.1 rules)", () => {
-  const rules = { critOn: 20, critDamage: 2, critMissOn: 1, extraDamageEvery: 5 };
+  const rules = dc20_0_10_5.attackRules;
   it("parses flat damage only", () => {
     expect(flatDamage("2 slashing")).toBe(2);
     expect(flatDamage("1d8")).toBeNull();

@@ -35,9 +35,13 @@ export class Calc {
     private overrides: Record<string, number> = {},
   ) {}
 
-  stat(key: string, base: number): number {
+  /** `extra` are rule-driven parts (e.g. Exhaustion) shown in the breakdown. */
+  stat(key: string, base: number, extra: { label: string; value: number }[] = []): number {
     const mods = this.modifiers.filter((m) => m.enabled && m.target === key);
-    const parts = mods.filter((m) => m.op === "add").map((m) => ({ label: m.label, value: m.value }));
+    const parts = [
+      ...extra.filter((p) => p.value !== 0),
+      ...mods.filter((m) => m.op === "add").map((m) => ({ label: m.label, value: m.value })),
+    ];
     let value = base + parts.reduce((s, p) => s + p.value, 0);
     const sets = mods.filter((m) => m.op === "set");
     const set = sets.length ? { label: sets[sets.length - 1].label, value: sets[sets.length - 1].value } : undefined;

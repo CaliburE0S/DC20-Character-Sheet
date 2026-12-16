@@ -4,24 +4,41 @@ import type { Character } from "./character";
 export interface AttackRules {
   /** natural d20 at or above this is a critical hit (hits, extra damage) */
   critOn: number;
-  critDamage: number;
   /** natural d20 at or below this is a critical miss */
   critMissOn: number;
-  /** +1 damage for every this many points the attack beats the defense (Heavy, Brutal, ...) */
-  extraDamageEvery: number;
+  /** extra damage on a critical hit */
+  critDamage(level: number): number;
+  /** beat the defense by this much for a Heavy hit, twice this for a Brutal hit */
+  tierStep: number;
+  /** extra damage for a Heavy (1) or Brutal (2) hit */
+  tierDamage(tier: 1 | 2, level: number): number;
+  /** if set: one more damage per this many points beyond Brutal */
+  beyondBrutalEvery?: number;
 }
+
+export type ResourceKey = "hp" | "tempHp" | "sp" | "mp" | "grit" | "restPoints";
 
 /** Everything version-specific lives behind this interface. */
 export interface Ruleset {
   id: string;
   label: string;
+  /** a draft ruleset: only offered when the GM turns on preview rules */
+  preview?: boolean;
+  /** short notes on what this ruleset changes or still needs checking */
+  notes?: string[];
   attributes: { key: string; label: string }[];
   skills: { key: string; label: string; attribute: string }[];
+  /** Trade skills: mastery stored in `skills` under `trade.<key>`; several attributes = use the highest. */
+  trades: { key: string; label: string; attributes: string[] }[];
+  /** Resource tracks shown on the sheet, in order, with the stat holding each maximum. */
+  resources: { key: ResourceKey; label: string; max?: string }[];
+  /** Save points: extra points players put into attribute saves (0.11). */
+  savePoints?: { perAttributeMax: number };
   /** UI layout: groups of stat keys with labels. The UI renders whatever this lists. */
   /** `columns` fixes the number of tiles per row (e.g. a stat and its tiers). */
   layout: { group: string; columns?: number; stats: { key: string; label: string; span?: number }[] }[];
   /** Rests and which resources each one refills to max (ported, not invented). */
-  rests: { key: string; label: string; refill: ("hp" | "sp" | "mp" | "grit" | "restPoints")[] }[];
+  rests: { key: string; label: string; refill: ResourceKey[] }[];
   /** Combat quick view: stats for its top row, then whole layout groups. */
   combat: { stats: string[]; groups: string[] };
   /** Condition names (and whether they stack), for the conditions tracker. No rules text. */

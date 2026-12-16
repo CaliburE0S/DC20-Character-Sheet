@@ -2,6 +2,7 @@
 // character and never touch storage or UI.
 import type { Character } from "./character";
 import { computeSheet } from "./index";
+import type { ResourceKey } from "./ruleset";
 
 const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n));
 
@@ -23,14 +24,14 @@ export function applyHealing(c: Character, amount: number): Character {
 }
 
 /** Change a tracked resource by delta, clamped between 0 and its max (HP may go negative). */
-export function adjustResource(c: Character, key: "hp" | "tempHp" | "sp" | "mp" | "grit" | "restPoints", delta: number): Character {
-  const v = computeSheet(c).values;
-  const max: Record<string, number> = {
-    hp: v["hp.max"], sp: v["sp.max"], mp: v["mp.max"], grit: v["grit.max"], restPoints: v["restPoints.max"], tempHp: Infinity,
-  };
+export function adjustResource(c: Character, key: ResourceKey, delta: number): Character {
+  const sheet = computeSheet(c);
+  const track = sheet.ruleset.resources.find((r) => r.key === key);
+  // Tracks without a max (Temp HP), or a max this ruleset doesn't compute, are unbounded above.
+  const max = track?.max !== undefined ? (sheet.values[track.max] ?? Infinity) : Infinity;
   const lo = key === "hp" ? -Infinity : 0;
-  const cur = c.resources[key];
-  const next = clamp(cur + delta, lo, Math.max(max[key], cur));
+  const cur = c.resources[key] ?? 0;
+  const next = clamp(cur + delta, lo, Math.max(max, cur));
   return { ...c, resources: { ...c.resources, [key]: next } };
 }
 
@@ -40,6 +41,9 @@ export function applyRest(c: Character, restKey: string): Character {
   const rest = sheet.ruleset.rests.find((r) => r.key === restKey);
   if (!rest) throw new Error(`Unknown rest ${restKey}`);
   const res = { ...c.resources };
-  for (const k of rest.refill) res[k] = sheet.values[`${k}.max`];
+  for (const k of rest.refill) {
+    const max = sheet.values[`${k}.max`];
+    if (max !== undefined) res[k] = max;
+  }
   return { ...c, resources: res };
 }
