@@ -18,6 +18,7 @@ import { TraySuspense } from "./TraySuspense";
 import { PreviewDiceRoll } from "../dice/PreviewDiceRoll";
 import { FairnessTester } from "../tests/FairnessTester";
 import { TrayLabel } from "./TrayLabel";
+import { CriticalEffect } from "../effects/CriticalEffect";
 import { useDiceRollStore } from "../dice/store";
 import { useDiceControlsStore } from "../controls/store";
 
@@ -25,6 +26,8 @@ import { useDiceControlsStore } from "../controls/store";
 export function InteractiveTray() {
   const allowOrbit = useDebugStore((state) => state.allowOrbit);
   const rollLabel = useDiceRollStore((state) => state.roll?.label);
+  const roll = useDiceRollStore((state) => state.roll);
+  const rollValues = useDiceRollStore((state) => state.rollValues);
   const preparedLabel = useDiceControlsStore((state) => state.diceLabel);
 
   return (
@@ -70,6 +73,7 @@ export function InteractiveTray() {
         </Canvas>
       </TraySuspense>
       <TrayLabel label={preparedLabel ?? rollLabel} />
+      <CriticalEffect roll={roll} values={rollValues} />
       <DiceRollControls />
       <FairnessTester />
     </Box>

@@ -1,3 +1,4 @@
+import { CriticalEffect } from "../effects/CriticalEffect";
 import OBR from "@owlbear-rodeo/sdk";
 import { Environment } from "@react-three/drei";
 import { Canvas } from "@react-three/fiber";
@@ -119,7 +120,8 @@ export function SelfTray({
                   : "rgba(255, 255, 255, 0.4)",
             }}
           >
-            <Box component="div" height="250px" width="250px">
+            <Box component="div" height="250px" width="250px" position="relative">
+              <CriticalEffect roll={roll} values={rollValues} volume={0.5} />
               <TraySuspense>
                 <Canvas frameloop="demand">
                   <AudioListenerProvider volume={0.5}>

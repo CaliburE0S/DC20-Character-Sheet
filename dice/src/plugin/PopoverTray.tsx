@@ -1,4 +1,5 @@
 import { Environment } from "@react-three/drei";
+import { CriticalEffect } from "../effects/CriticalEffect";
 import { Canvas } from "@react-three/fiber";
 import { Player } from "@owlbear-rodeo/sdk";
 import { useEffect, useState } from "react";
@@ -27,7 +28,7 @@ export function PopoverTray({
   onToggle: (connectionId: string, show: boolean) => void;
   onOpen: (connectionId: string) => void;
 }) {
-  const { diceRoll, finalValue, finishedRolling, finishedRollTransforms } =
+  const { diceRoll, rollValues, finalValue, finishedRolling, finishedRollTransforms } =
     usePlayerDice(player);
 
   const theme = useTheme();
@@ -84,7 +85,8 @@ export function PopoverTray({
                   : "rgba(255, 255, 255, 0.4)",
             }}
           >
-            <Box component="div" height="250px" width="250px">
+            <Box component="div" height="250px" width="250px" position="relative">
+              <CriticalEffect roll={diceRoll} values={rollValues} volume={0.25} />
               <TraySuspense>
                 <Canvas frameloop="demand">
                   <AudioListenerProvider volume={0.25}>

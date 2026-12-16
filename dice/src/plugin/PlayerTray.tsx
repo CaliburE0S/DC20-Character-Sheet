@@ -27,6 +27,7 @@ import { Tray } from "../tray/Tray";
 import { useDebugStore } from "../debug/store";
 import { TraySuspense } from "../tray/TraySuspense";
 import { TrayLabel } from "../tray/TrayLabel";
+import { CriticalEffect } from "../effects/CriticalEffect";
 
 export function PlayerTray({
   player,
@@ -34,7 +35,8 @@ export function PlayerTray({
   player?: Player; // Make player optional to allow for preloading of the tray
 }) {
   const allowOrbit = useDebugStore((state) => state.allowOrbit);
-  const rollLabel = usePlayerDice(player).diceRoll?.label;
+  const { diceRoll, rollValues } = usePlayerDice(player);
+  const rollLabel = diceRoll?.label;
 
   return (
     <Box component="div" position="relative" display="flex">
@@ -72,6 +74,7 @@ export function PlayerTray({
           </Canvas>
         </TraySuspense>
         <TrayLabel label={rollLabel} />
+        <CriticalEffect roll={diceRoll} values={rollValues} volume={0.6} />
       </Box>
       <PlayerTrayResults player={player} />
       <Box
