@@ -26,16 +26,18 @@ function ch(): BroadcastChannel | null {
     channel = new BroadcastChannel(API_CHANNEL);
     channel.onmessage = (e) => {
       const m = e.data;
-      if (m && typeof m.id === "string") waiting.get(m.id)?.(m);
+      if (m && typeof m.id === "string") {
+        waiting.get(m.id)?.(m);
+        if (m.type === "result") waiting.get(`result:${m.id}`)?.(m);
+      }
     };
   }
   return channel;
 }
 
-function request(msg: Record<string, unknown>, timeoutMs: number): Promise<any | null> {
+function request(msg: Record<string, unknown>, timeoutMs: number, id: string = crypto.randomUUID()): Promise<any | null> {
   const c = ch();
   if (!c) return Promise.resolve(null);
-  const id = crypto.randomUUID();
   return new Promise((resolve) => {
     const t = setTimeout(() => { waiting.delete(id); resolve(null); }, timeoutMs);
     waiting.set(id, (m) => {
@@ -121,7 +123,28 @@ export async function prepare(
   advantage: "ADVANTAGE" | "DISADVANTAGE" | null,
   advantageLevel = 1,
   hidden = false,
-): Promise<boolean> {
+): Promise<string | null> {
   // Answered by the Dice background page, which opens the Dice window if needed
-  return !!(await request({ type: "prepare", counts, bonus, advantage, advantageLevel: Math.min(Math.max(advantageLevel, 1), 3), hidden }, 1500));
+  const id = crypto.randomUUID();
+  const ok = await request({ type: "prepare", counts, bonus, advantage, advantageLevel: Math.min(Math.max(advantageLevel, 1), 3), hidden }, 1500, id);
+  return ok ? id : null;
+}
+
+/**
+ * Result of the roll the player makes after a prepare (they press Roll in the
+ * Dice window). `values[0]` is the kept die of the first entry. Null on timeout.
+ */
+export function waitForResult(id: string, timeoutMs = 10 * 60 * 1000): Promise<{ total: number; values: number[] } | null> {
+  const c = ch();
+  if (!c) return Promise.resolve(null);
+  return new Promise((resolve) => {
+    const key = `result:${id}`;
+    const t = setTimeout(() => { waiting.delete(key); resolve(null); }, timeoutMs);
+    waiting.set(key, (m) => {
+      if (m.type !== "result") return;
+      clearTimeout(t);
+      waiting.delete(key);
+      resolve({ total: m.total, values: m.values });
+    });
+  });
 }

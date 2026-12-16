@@ -1,6 +1,16 @@
 import type { Calc } from "./calc";
 import type { Character } from "./character";
 
+export interface AttackRules {
+  /** natural d20 at or above this is a critical hit (hits, extra damage) */
+  critOn: number;
+  critDamage: number;
+  /** natural d20 at or below this is a critical miss */
+  critMissOn: number;
+  /** +1 damage for every this many points the attack beats the defense (Heavy, Brutal, ...) */
+  extraDamageEvery: number;
+}
+
 /** Everything version-specific lives behind this interface. */
 export interface Ruleset {
   id: string;
@@ -11,6 +21,8 @@ export interface Ruleset {
   layout: { group: string; stats: { key: string; label: string }[] }[];
   /** Rests and which resources each one refills to max (ported, not invented). */
   rests: { key: string; label: string; refill: ("hp" | "sp" | "mp" | "grit" | "restPoints")[] }[];
+  /** Attack outcome rules (ported from dc20rpg, not invented). */
+  attackRules: AttackRules;
   /** Compute every derived stat. Must only call calc.stat / calc.get. */
   derive(c: Character, calc: Calc): string[];
 }

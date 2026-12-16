@@ -79,7 +79,7 @@ function buildDice(
 }
 
 /** Value of every top level entry, a D10 showing 0 counts as 10 */
-function getEntryValues(roll: DiceRoll, values: Record<string, number>) {
+export function getEntryValues(roll: DiceRoll, values: Record<string, number>) {
   return roll.dice.map((entry) => {
     if (isDie(entry)) {
       const value = values[entry.id];

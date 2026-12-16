@@ -6,6 +6,7 @@ import Box from "@mui/material/Box";
 import { PopoverTray } from "./PopoverTray";
 import { SelfTray, SELF_TRAY_ID } from "./SelfTray";
 import { DiceRollSync } from "./DiceRollSync";
+import { RollLogRecorder } from "../log/RollLogRecorder";
 import { getPluginId } from "./getPluginId";
 
 export function PopoverTrays() {
@@ -79,6 +80,7 @@ export function PopoverTrays() {
       {/* Rolls requested by other extensions through the roll API */}
       <SelfTray onToggle={handleTrayToggle} />
       <DiceRollSync />
+      <RollLogRecorder />
     </Box>
   );
 }

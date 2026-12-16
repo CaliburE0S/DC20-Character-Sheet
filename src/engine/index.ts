@@ -39,6 +39,9 @@ export interface Attack {
   name: string;
   /** total modifier for the attack check */
   attack: number;
+  /** the character's attack check before the weapon's own bonus */
+  base: number;
+  weaponBonus: number;
   damage: string;
 }
 
@@ -49,9 +52,10 @@ export function computeSheet(c: Character): ComputedSheet {
   if (!RULESETS[c.ruleset]) warnings.unshift(`Unknown ruleset "${c.ruleset}", showing ${ruleset.label}.`);
   const attacks: Attack[] = c.equipment
     .filter((e) => e.kind === "weapon" && e.equipped)
-    .map((e) => ({ id: e.id, name: e.name || "Weapon", attack: calc.values.attack + e.attackBonus, damage: e.damage }));
+    .map((e) => ({ id: e.id, name: e.name || "Weapon", attack: calc.values.attack + e.attackBonus, base: calc.values.attack, weaponBonus: e.attackBonus, damage: e.damage }));
   return { ruleset, values: calc.values, breakdown: calc.breakdown, warnings, attacks };
 }
 
 export type { Modifier, Breakdown } from "./calc";
 export type { Ruleset } from "./ruleset";
+export { attackOutcome, flatDamage, type AttackOutcome } from "./attack";

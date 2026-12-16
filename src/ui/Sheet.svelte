@@ -45,6 +45,7 @@
   const rollable = (key: string) => /^(save\.|skill\.|attr\.)/.test(key) || ["initiative", "attack"].includes(key);
   const MASTERY = ["—", "Novice", "Adept", "Expert", "Master", "Grandmaster"];
   const sign = (n: number) => (n >= 0 ? `+${n}` : `${n}`);
+  const attack = (label: string, modifier: number, damage: string) => onroll?.({ kind: "attack", label: `${character.name}: ${label}`, modifier, damage });
   const roll = (label: string, modifier: number) => onroll?.({ kind: "check", label: `${character.name}: ${label}`, modifier });
 </script>
 
@@ -90,10 +91,27 @@
       <div class="tiles">
         {#each g.stats as s}
           <StatTile label={s.label} b={sheet.breakdown[s.key]} {editable} onoverride={(v) => setOverride(s.key, v)}
-            onroll={onroll && rollable(s.key) ? () => roll(s.label + (s.key.startsWith("save.") ? " save" : ""), sheet.values[s.key]) : undefined} />
+            onroll={onroll && rollable(s.key) ? () => (s.key === "attack" ? attack(s.label, sheet.values[s.key], "") : roll(s.label + (s.key.startsWith("save.") ? " save" : ""), sheet.values[s.key])) : undefined} />
         {/each}
       </div>
     {/each}
+
+    <h2>Attacks</h2>
+    {#each sheet.attacks as a (a.id)}
+      <div class="attack row">
+        <span class="grow"><b>{a.name}</b> {#if a.damage}<span class="muted">{a.damage}</span>{/if}
+          <span class="muted small math">Attack check {sign(a.base)}{#if a.weaponBonus} {sign(a.weaponBonus)} weapon{/if}</span></span>
+        {#if onroll}
+          <button onclick={() => attack(`${a.name} attack`, a.attack, a.damage)}>🎲 Attack {sign(a.attack)}</button>
+          {#if a.damage && /\d\s*d\s*\d/i.test(a.damage)}<button onclick={() => onroll?.({ kind: "damage", label: `${character.name}: ${a.name} damage`, formula: a.damage })}>Damage</button>{/if}
+        {:else}
+          <span>Attack {sign(a.attack)}</span>
+        {/if}
+      </div>
+    {:else}
+      <p class="muted small">Equip a weapon in Gear (with its damage, like "2 slashing") to list it here. The Attack tile above rolls a plain attack check.</p>
+    {/each}
+    {#if onroll}<p class="muted small">After you roll, the result shows which defense each hit tier beats and the damage.</p>{/if}
 
     <details class="derived">
       <summary>Maximums and thresholds</summary>
@@ -135,20 +153,6 @@
     <p class="muted small">Bonuses and penalties from items, features or homebrew. They flow into everything calculated from the stat.</p>
     <ModifierList modifiers={character.modifiers} ruleset={rs} {editable} onchange={(m) => set("modifiers", m)} />
   {:else if tab === "Gear"}
-    {#if sheet.attacks.length}
-      <h2>Attacks</h2>
-      {#each sheet.attacks as a (a.id)}
-        <div class="attack row">
-          <span class="grow"><b>{a.name}</b> <span class="muted">{a.damage}</span></span>
-          {#if onroll}
-            <button onclick={() => roll(`${a.name} attack`, a.attack)}>Attack {sign(a.attack)}</button>
-            {#if a.damage}<button onclick={() => onroll?.({ kind: "damage", label: `${character.name}: ${a.name} damage`, formula: a.damage })}>Damage</button>{/if}
-          {:else}
-            <span>Attack {sign(a.attack)}</span>
-          {/if}
-        </div>
-      {/each}
-    {/if}
     <h2>Equipped</h2>
     <EquipmentList equipment={character.equipment} {editable} onchange={(e) => set("equipment", e)} />
     <h2>Items</h2>
@@ -180,6 +184,7 @@
   .skillval { min-width: 44px; text-align: center; font-weight: 600; }
   .skillval.ov { color: var(--warn); }
   .attack { padding: 6px 0; border-bottom: 1px solid var(--line); }
+  .attack .math { display: block; }
   .grow { flex: 1; font-size: 13px; }
   .warnings { color: var(--warn); font-size: 12px; margin: 8px 0; padding-left: 18px; }
   .small { font-size: 11px; margin-top: 12px; }

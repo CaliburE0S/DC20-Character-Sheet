@@ -99,6 +99,9 @@ export const dc20_0_10_5: Ruleset = {
   // Which resources each rest refills, from the Foundry system's resource
   // `refresh` defaults (dataModel/fields/actor/resources.mjs). HP is not
   // refilled automatically by any rest there.
+  // dc20rpg 0.10.7.1 target.mjs: +1 damage per 5 over the defense (Heavy 5,
+  // Brutal 10, ...), Critical on a natural 20 adds +2, a natural 1 misses.
+  attackRules: { critOn: 20, critDamage: 2, critMissOn: 1, extraDamageEvery: 5 },
   rests: [
     { key: "short", label: "Short Rest", refill: ["sp"] },
     { key: "long", label: "Long Rest", refill: ["sp", "mp", "grit", "restPoints"] },

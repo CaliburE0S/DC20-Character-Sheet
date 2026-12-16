@@ -9,7 +9,9 @@
   import GmView from "./GmView.svelte";
   import RollBar from "./RollBar.svelte";
   import type { RollRequest } from "./roll";
-  import { countDice, parseFormula, prepare as prepareDice, type DiceCounts } from "../obr/dice";
+  import { countDice, parseFormula, prepare as prepareDice, waitForResult, type DiceCounts } from "../obr/dice";
+  import { attackOutcome, computeSheet } from "../engine";
+  import type { LastRoll } from "./RollBar.svelte";
   import { DEFAULT_SETTINGS, getSettings, onSettingsChange, type RoomSettings } from "../obr/settings";
   import { onOpenRequest, setLastOpened, takeOpenRequest, type TokenLink } from "../obr/tokens";
   import { loadNpcs, removeNpc, saveNpc } from "../storage/npcs";
@@ -123,11 +125,13 @@
   }
 
   // Rolling: clicking a stat opens the patched Dice extension with the dice,
-  // modifier and advantage already picked; the player presses Roll there.
-  // If Dice isn't running, we only show what to roll (no dice are faked).
+  // modifier and advantage already picked; the player presses Roll there and
+  // the result comes back here. If Dice isn't running, we only show what to
+  // roll (no dice are faked).
   let edge = $state(0);
   let hiddenRoll = $state(false);
-  let lastRoll = $state<{ label: string; text: string; ok: boolean } | null>(null);
+  let lastRoll = $state<LastRoll | null>(null);
+  let currentRollId: string | null = null;
   const sgn = (n: number) => (n >= 0 ? `+${n}` : `${n}`);
   async function onroll(r: RollRequest) {
     const label = r.label.replace(/^.*?: /, "");
@@ -136,7 +140,7 @@
     let advantage: "ADVANTAGE" | "DISADVANTAGE" | null = null;
     let advantageLevel = 1;
     let manual: string;
-    if (r.kind === "check") {
+    if (r.kind === "check" || r.kind === "attack") {
       const n = 1 + Math.abs(edge);
       const keep = edge > 0 ? "highest" : "lowest";
       manual = `${n > 1 ? `${n}d20 keep ${keep}` : "d20"} ${sgn(r.modifier)}`;
@@ -153,10 +157,31 @@
       counts = countDice(req);
       bonus = req.bonus ?? 0;
     }
-    const ok = await prepareDice(counts, bonus, advantage, advantageLevel, hiddenRoll);
-    lastRoll = ok
-      ? { label, text: `${manual} is set in Dice. Press Roll there.`, ok: true }
-      : { label, text: `Roll ${manual} (couldn't reach the DC20 Dice extension, is it added to this room?)`, ok: false };
+    const id = await prepareDice(counts, bonus, advantage, advantageLevel, hiddenRoll);
+    currentRollId = id;
+    if (!id) {
+      lastRoll = { label, text: `Roll ${manual} (couldn't reach the DC20 Dice extension, is it added to this room?)`, ok: false };
+      return;
+    }
+    lastRoll = { label, text: `${manual} is set in Dice. Press Roll there.`, ok: true };
+    const res = await waitForResult(id);
+    if (!res || currentRollId !== id) return;
+    if (r.kind === "damage") {
+      lastRoll = { label, text: String(res.total), ok: true, detail: [manual] };
+      return;
+    }
+    const natural = res.values[0];
+    if (r.kind === "check") {
+      lastRoll = { label, text: String(res.total), ok: true, detail: [`d20 ${natural} ${sgn(r.modifier)}`] };
+      return;
+    }
+    const sheetNow = computeSheet(shown!);
+    const out = attackOutcome(sheetNow.ruleset.attackRules, res.total, natural, r.damage);
+    const detail = [`d20 ${natural} ${sgn(r.modifier)}${out.crit ? ", natural 20: critical" : ""}`];
+    if (out.critMiss) detail.push("Natural 1: critical miss, no damage.");
+    for (const t of out.tiers) detail.push(`${t.label} (defense ${t.maxDefense} or less): ${t.damage} damage`);
+    if (!out.critMiss) detail.push(`+1 more damage for every further ${sheetNow.ruleset.attackRules.extraDamageEvery} over.`);
+    lastRoll = { label, text: String(res.total), ok: true, detail };
   }
 
   const statusText: Record<string, string> = {

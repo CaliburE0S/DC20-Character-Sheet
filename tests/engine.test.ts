@@ -135,7 +135,7 @@ describe("equipment", () => {
   it("equipped weapons become attacks", () => {
     const sword = { ...newEquipment("weapon"), name: "Longsword", damage: "1d8 slashing", attackBonus: 1 };
     const r = computeSheet(hero({ equipment: [sword] }));
-    expect(r.attacks).toEqual([{ id: sword.id, name: "Longsword", attack: 6, damage: "1d8 slashing" }]);
+    expect(r.attacks).toEqual([{ id: sword.id, name: "Longsword", attack: 6, base: 5, weaponBonus: 1, damage: "1d8 slashing" }]);
   });
 });
 
@@ -159,5 +159,27 @@ describe("resources", () => {
     expect([short.sp, short.mp, short.grit]).toEqual([2, 0, 0]);
     const long = applyRest(base(), "long").resources;
     expect([long.sp, long.grit, long.restPoints, long.hp]).toEqual([2, 2, 11, 11]);
+  });
+});
+
+import { attackOutcome, flatDamage } from "../src/engine";
+describe("attack outcome (dc20rpg 0.10.7.1 rules)", () => {
+  const rules = { critOn: 20, critDamage: 2, critMissOn: 1, extraDamageEvery: 5 };
+  it("parses flat damage only", () => {
+    expect(flatDamage("2 slashing")).toBe(2);
+    expect(flatDamage("1d8")).toBeNull();
+    expect(flatDamage("")).toBeNull();
+  });
+  it("lists hit, heavy and brutal thresholds", () => {
+    const o = attackOutcome(rules, 17, 12, "2 S");
+    expect(o.tiers.map((t) => [t.maxDefense, t.damage])).toEqual([[17, "2"], [12, "3"], [7, "4"]]);
+  });
+  it("natural 20 adds crit damage, natural 1 misses", () => {
+    expect(attackOutcome(rules, 25, 20, "2").tiers[0].damage).toBe("4");
+    expect(attackOutcome(rules, 6, 1, "2").critMiss).toBe(true);
+    expect(attackOutcome(rules, 6, 1, "2").tiers).toEqual([]);
+  });
+  it("dice damage shows the extra as text", () => {
+    expect(attackOutcome(rules, 15, 10, "1d8").tiers[1].damage).toBe("1d8 +1");
   });
 });
