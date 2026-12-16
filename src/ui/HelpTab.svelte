@@ -8,6 +8,7 @@
     <li>You have <b>one character</b>. It saves by itself as you type; there is no Save button.</li>
     <li><b>Main</b>: attributes, resources, conditions, saves, defenses and attacks. <b>Combat</b>: what you need on your turn, on one screen.</li>
     <li><b>Skills</b>, <b>Features</b> (abilities and notes), <b>Modifiers</b> (bonuses from items or effects), <b>Gear</b> (equipped armor and weapons, then your items).</li>
+    <li><b>Build</b>: the character creator. Pick ancestry traits and a class; HP, Stamina and Mana then come from the class table, and it shows the Attribute, Skill, Trade and Ancestry points you have left. Click any feature, trait, talent, maneuver or spell name to read its full text. Use "Level up" to go up a level and see what you gain.</li>
     <li>Click any number to see how it's worked out. You can type an override there if your GM agrees.</li>
     <li><b>Items:</b> click an empty slot, type, press Enter. A new slot appears.</li>
     <li><b>Conditions:</b> pick from "Add condition…" or type your own. Stacking ones have − and +. Add a short note such as where it came from or how long it lasts. Each condition shows a one-line summary. Effects the sheet can handle apply by themselves: number changes (like Exhaustion), Speed 0, and ADV/DisADV preselected in Dice when you click a roll. Situational ones (like "against the source") are listed with the roll for you to judge. Untick "Apply condition effects automatically" to turn this off.</li>

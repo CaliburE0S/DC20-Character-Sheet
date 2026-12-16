@@ -6,6 +6,7 @@
 // (added in chunk 2). The UI and Owlbear code must not hard-code rules.
 
 import { CURRENT_SCHEMA, migrateSchema } from "./migrations";
+import { normBuild, type Build } from "./build";
 import type { Modifier } from "./calc";
 
 export { CURRENT_SCHEMA };
@@ -46,6 +47,8 @@ export interface Character {
   conditions: Record<string, ActiveCondition>;
   /** Save Points assigned per attribute (rulesets that have them, e.g. 0.11). */
   savePoints: Record<string, number>;
+  /** Character creator choices (class, ancestry, traits, picked features). */
+  build?: Build;
   /** Condition effects apply automatically unless this is false. */
   conditionEffects?: boolean;
   /** Fields from other schema/ruleset versions are preserved, never dropped. */
@@ -166,6 +169,7 @@ export function normalizeCharacter(raw: unknown): Character {
     notes: str(r.notes, ""),
     conditions: normConditions(r.conditions),
     savePoints: numMap(r.savePoints),
+    build: normBuild(r.build),
   };
 }
 

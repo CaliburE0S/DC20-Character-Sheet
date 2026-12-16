@@ -10,6 +10,7 @@
   import type { RollRequest } from "./roll";
   import ConditionList from "./ConditionList.svelte";
   import HelpTab from "./HelpTab.svelte";
+  import BuildTab from "./BuildTab.svelte";
   import { switchRuleset, type Ruleset } from "../engine";
   import { rollEffects, rollScopes } from "../engine/conditions";
 
@@ -25,8 +26,8 @@
   // All rules math happens in the engine; this component only displays it.
   const sheet = $derived(computeSheet(character));
   const rs = $derived(sheet.ruleset);
-  const TABS = ["Main", "Combat", "Skills", "Features", "Modifiers", "Gear", "Help"] as const;
-  let tab = $state<(typeof TABS)[number]>("Main");
+  const TABS = $derived(["Main", "Combat", "Skills", ...(rs.pack ? ["Build"] : []), "Features", "Modifiers", "Gear", "Help"] as const);
+  let tab = $state<string>("Main");
 
   function set<K extends keyof Character>(key: K, value: Character[K]) {
     onchange({ ...character, [key]: value });
@@ -241,6 +242,8 @@
       </details>
     {/if}
     <p class="muted small">To add a bonus to a skill, use the Modifiers tab.</p>
+  {:else if tab === "Build" && rs.pack}
+    <BuildTab {character} {sheet} {editable} {onchange} ongo={(t) => (tab = t)} />
   {:else if tab === "Features"}
     <FeatureList features={character.features} {editable} onchange={(f) => set("features", f)} />
     <h2>Notes</h2>

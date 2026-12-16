@@ -12,6 +12,8 @@
 
 import type { Ruleset } from "../../ruleset";
 import { CONDITIONS_0_10 } from "./conditions";
+import PACK from "./pack.json";
+import { budgets, buildParts, classStep, type BuildRules, type Pack } from "../../build";
 import { cantMove, conditionParts } from "../../conditions";
 import { highest, noted, sum, type Part } from "../../calc";
 import { deriveTrades, exhaustionPart, masteryLimit, TRADES_0_10 } from "../shared";
@@ -40,6 +42,17 @@ const SKILLS = [
 ];
 
 const MAX_MASTERY = 5; // Grandmaster
+
+// Creator numbers from the 0.10 class tables and the dc20rpg actor model:
+// 12 attribute points (actorData.mjs), Beta Background 5 skill / 3 trade
+// points, 2 ancestry points at levels 4 and 8, Talents at 2, 4, 6 and 8.
+const BUILD_RULES: BuildRules = {
+  attributePoints: 12,
+  skillPoints: 5,
+  tradePoints: 3,
+  ancestryPointsAt: { 4: 2, 8: 2 },
+  talentLevels: [2, 4, 6, 8],
+};
 
 export const dc20_0_10_5: Ruleset = {
   id: "dc20-0.10.5",
@@ -120,6 +133,8 @@ export const dc20_0_10_5: Ruleset = {
   // Names and stackability from dc20rpg 0.10.7.1 (config.mjs, status-config.mjs).
   // Names, summaries and automatic effects: ./conditions.ts
   conditions: CONDITIONS_0_10,
+  pack: PACK as unknown as Pack,
+  buildRules: BUILD_RULES,
   // dc20rpg 0.10.7.1 target.mjs: +1 damage per 5 over the defense (Heavy 5,
   // Brutal 10, ...), Critical on a natural 20 adds +2, a natural 1 misses.
   attackRules: {
@@ -141,7 +156,7 @@ export const dc20_0_10_5: Ruleset = {
     const level = c.level;
 
     // Attributes: characters can't go below -2.
-    for (const a of ATTRS) calc.stat(`attr.${a.key}`, noted(Math.max(c.attributes[a.key as keyof typeof c.attributes] ?? 0, -2), "entered value (lowest −2)"));
+    for (const a of ATTRS) calc.stat(`attr.${a.key}`, noted(Math.max(c.attributes[a.key as keyof typeof c.attributes] ?? 0, -2), "entered value (lowest −2)"), buildParts(c, dc20_0_10_5, `attr.${a.key}`));
     const attr = (k: string) => calc.get(`attr.${k}`);
     const A = (k: string): Part => ({ label: k === "prime" ? "Prime" : ATTRS.find((a) => a.key === k)!.label, value: k === "prime" ? calc.get("prime") : attr(k) });
     // Exhaustion (conditions tracker) lowers checks and saves.
@@ -164,32 +179,34 @@ export const dc20_0_10_5: Ruleset = {
     calc.stat("saveDC", sum({ label: "Base", value: 10 }, PRIME, CM), exh);
 
     // Defenses: standard formulas, then Heavy/Brutal thresholds.
-    const pd = calc.stat("pd", sum({ label: "Base", value: 8 }, CM, A("agi"), A("int")));
+    const pd = calc.stat("pd", sum({ label: "Base", value: 8 }, CM, A("agi"), A("int")), buildParts(c, dc20_0_10_5, "pd"));
     calc.stat("pd.heavy", sum({ label: "Precision Defense", value: pd }, { label: "Heavy", value: 5 }));
     calc.stat("pd.brutal", sum({ label: "Precision Defense", value: pd }, { label: "Brutal", value: 10 }));
-    const ad = calc.stat("ad", sum({ label: "Base", value: 8 }, CM, A("mig"), A("cha")));
+    const ad = calc.stat("ad", sum({ label: "Base", value: 8 }, CM, A("mig"), A("cha")), buildParts(c, dc20_0_10_5, "ad"));
     calc.stat("ad.heavy", sum({ label: "Area Defense", value: ad }, { label: "Heavy", value: 5 }));
     calc.stat("ad.brutal", sum({ label: "Area Defense", value: ad }, { label: "Brutal", value: 10 }));
 
-    // Resources. Class/ancestry contributions are entered manually until the
-    // class progression data is added with the 0.11 ruleset.
+    // Resources: the class table (creator) or the values typed in, + Might.
     const r = c.resources;
-    const hpMax = calc.stat("hp.max", sum({ label: "Class & ancestry HP", value: r.hpBase }, A("mig")), conditionParts(c, dc20_0_10_5, "hp.max"));
+    const typed = (label: string, value: number, cls: Part | null) => (cls ? [cls, ...(value ? [{ label: `Other ${label}`, value }] : [])] : [{ label: `${label} from class`, value }]);
+    const hpMax = calc.stat("hp.max", sum(...typed("HP", r.hpBase, classStep(c, dc20_0_10_5, "hp", "HP")), A("mig")),
+      [...buildParts(c, dc20_0_10_5, "hp.max"), ...conditionParts(c, dc20_0_10_5, "hp.max")]);
     calc.stat("hp.bloodied", noted(Math.floor(hpMax / 2), "half of max HP, rounded down", { label: "Max HP", value: hpMax }));
     calc.stat("hp.wellBloodied", noted(Math.floor(hpMax / 4), "a quarter of max HP, rounded down", { label: "Max HP", value: hpMax }));
     calc.stat("deathThreshold", noted(-(prime + cm), "minus (Prime + Combat Mastery)", PRIME, CM));
-    calc.stat("sp.max", sum({ label: "Stamina from class", value: r.spBase }));
-    calc.stat("mp.max", sum({ label: "Mana from class", value: r.mpBase }));
+    calc.stat("sp.max", sum(...typed("Stamina", r.spBase, classStep(c, dc20_0_10_5, "sp", "Stamina"))), buildParts(c, dc20_0_10_5, "sp.max"));
+    calc.stat("mp.max", sum(...typed("Mana", r.mpBase, classStep(c, dc20_0_10_5, "mp", "Mana"))), buildParts(c, dc20_0_10_5, "mp.max"));
     calc.stat("spendLimit", sum(CM));
     calc.stat("grit.max", sum({ label: "Base", value: 2 }, A("cha")));
     calc.stat("restPoints.max", sum({ label: "Max HP", value: hpMax }));
 
     // Speed: Exhaustion lowers it (actor-calculations.mjs _movement); Immobilized etc. stop you.
     const stop = cantMove(c, dc20_0_10_5);
-    const speedParts = [...exh];
-    if (stop) speedParts.push({ label: `${stop}: can't move`, value: -5 - exh.reduce((t, p) => t + p.value, 0) });
+    const speedParts = [...exh, ...buildParts(c, dc20_0_10_5, "speed")];
+    if (stop) speedParts.push({ label: `${stop}: can't move`, value: -5 - speedParts.reduce((t, p) => t + p.value, 0) });
     calc.stat("speed", sum({ label: "Base", value: 5 }), speedParts);
-    calc.stat("jump", noted(Math.max(attr("agi"), 1), "Agility, at least 1", A("agi")));
+    calc.stat("jump", noted(Math.max(attr("agi"), 1), "Agility, at least 1", A("agi")), buildParts(c, dc20_0_10_5, "jump"));
+    deriveBudgets(c, calc, attr("int"), warnings);
 
     // Skills: attribute + 2 x mastery. Mastery cap rises every 5 levels.
     const limit = Math.min(masteryLimit(level), MAX_MASTERY);
@@ -202,3 +219,16 @@ export const dc20_0_10_5: Ruleset = {
     return warnings;
   },
 };
+
+/** Creator point budgets as stats (`points.<kind>.left`, with the max as steps). */
+function deriveBudgets(c: Parameters<Ruleset["derive"]>[0], calc: Parameters<Ruleset["derive"]>[1], int: number, warnings: string[]) {
+  if (!c.build) return;
+  const b = budgets(c, dc20_0_10_5, BUILD_RULES, int);
+  if (!b) return;
+  const NAMES: Record<string, string> = { attr: "Attribute", skill: "Skill", trade: "Trade", ancestry: "Ancestry", maneuvers: "Maneuver", spells: "Spell", talents: "Talent", techniques: "Technique" };
+  for (const [k, v] of Object.entries(b)) {
+    calc.stat(`points.${k}.max`, sum(...v.maxParts));
+    calc.stat(`points.${k}.left`, sum({ label: "Available", value: v.max }, { label: "Spent", value: -v.spent }));
+    if (v.spent > v.max && (v.max > 0 || k !== "techniques")) warnings.push(`${v.spent - v.max} more ${NAMES[k]} point${v.spent - v.max > 1 ? "s" : ""} spent than available.`);
+  }
+}

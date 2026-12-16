@@ -1,5 +1,6 @@
 import type { Calc } from "./calc";
 import type { Character } from "./character";
+import type { BuildRules, Pack } from "./build";
 
 export interface AttackRules {
   /** natural d20 at or above this is a critical hit (hits, extra damage) */
@@ -69,6 +70,9 @@ export interface Ruleset {
   combat: { stats: string[]; groups: string[] };
   /** Conditions for the tracker, with a one-line summary and their automatic effects. */
   conditions: ConditionDef[];
+  /** Compendium index for the character creator (names and numbers only). */
+  pack?: Pack;
+  buildRules?: BuildRules;
   /** Attack outcome rules (ported from dc20rpg, not invented). */
   attackRules: AttackRules;
   /** Compute every derived stat. Must only call calc.stat / calc.get. */
