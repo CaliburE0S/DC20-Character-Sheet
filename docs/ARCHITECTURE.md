@@ -58,3 +58,18 @@ Owlbear room metadata can be read by every client in the room, no matter what th
 - A ruleset (`src/engine/ruleset.ts`) provides attributes, skills, a UI `layout` (groups of stat keys), and `derive()`. Adding 0.11 means adding `src/engine/rulesets/dc20-0.11/` and registering it in `RULESETS`. UI, storage and Owlbear code don't change.
 - `dc20-0.10.5` is **preliminary**. It covers fundamentals only: Combat Mastery, Prime, saves, initiative, attack, save DC, PD/AD with heavy and brutal thresholds, HP, bloodied, Death's Door, grit, rest points, spend limits, speed, jump, and skills with mastery limits. Class, ancestry, trades, conditions and equipment rules come with 0.11.
 - A test checks that `src/engine/` imports nothing from UI, storage or Owlbear code.
+
+## Optional features (off by default)
+
+The GM switches these on under Party → Optional features. The setting is stored in room metadata at `io.github.calibure0s.dc20/settings`.
+
+- **NPC sheets.** NPCs are GM-private, so they're stored only in the GM's browser (`dc20sheet:<room>:npcs`) and in the GM's backup files. `CharacterStore.save` refuses NPCs, so one can never reach room metadata. A test covers this. Restoring a backup file puts NPCs back into private storage.
+- **Token links.** The background script (`src/background.ts`) registers context-menu items only while this switch is on:
+  - Players get "Link to my DC20 sheet".
+  - The GM gets "Link to last opened DC20 sheet" and "Unlink".
+  - Everyone gets "Open DC20 sheet" (NPC sheets open for the GM only).
+  A token stores only `{id, kind}` under `io.github.calibure0s.dc20/link`.
+
+## Dice
+
+`dice/` is a separate GPL-3.0 program: Owlbear Rodeo's official Dice, plus the roll API from maxcrash72/dnd-dice. The sheet talks to it over `BroadcastChannel("io.github.calibure0s.dc20-dice/api")`, which works because both are served from the same origin (`src/obr/dice.ts`). The sheet never generates dice results itself. If the Dice extension isn't running, the sheet shows what to roll.

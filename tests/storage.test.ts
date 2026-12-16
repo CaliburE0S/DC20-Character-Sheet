@@ -246,6 +246,21 @@ describe("GM history", () => {
   });
 });
 
+describe("GM privacy", () => {
+  it("NPCs are kept in the GM's browser and can never be saved to the room", async () => {
+    const { saveNpc, loadNpcs } = await import("../src/storage/npcs");
+    const room = new FakeRoom();
+    const gs = new CharacterStore("room1", gm, room);
+    await gs.init();
+    const npc = { ...createCharacter("npc"), name: "Bandit Captain" };
+    saveNpc("room1", npc, gm);
+    expect(decodeCharacter(loadNpcs("room1")[npc.id].data).kind).toBe("npc");
+    expect(() => gs.save(npc)).toThrow();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(Object.keys(room.records)).toEqual([]);
+  });
+});
+
 describe("JSON export/import", () => {
   it("round-trips", () => {
     const c = { ...createCharacter(), name: "Exported", items: ["Shield"] };

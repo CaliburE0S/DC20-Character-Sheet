@@ -141,6 +141,14 @@ export class CharacterStore {
     }
   }
 
+  decode(r: StoredRecord): Character | null {
+    try {
+      return decodeCharacter(r.data);
+    } catch {
+      return null;
+    }
+  }
+
   canEdit(id: string): boolean {
     const r = this.state.records[id];
     return !r || r.ownerId === this.me.id || this.me.isGM;
@@ -157,6 +165,8 @@ export class CharacterStore {
 
   /** Save: browser copy written immediately, room copy shortly after. */
   save(c: Character): void {
+    // GM-private data must never reach room metadata (see docs/ARCHITECTURE.md).
+    if (c.kind === "npc") throw new Error("NPCs are stored privately, not in the room");
     const prev = this.state.records[c.id];
     const rec: StoredRecord = {
       id: c.id,

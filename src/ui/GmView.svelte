@@ -4,12 +4,33 @@
   import { download, fromExportFile, toExportFile } from "../storage/files";
   import { ROOM_LIMIT_BYTES } from "../obr/room";
   import { computeSheet } from "../engine";
+  import { createCharacter } from "../engine/character";
+  import { setSettings, type RoomSettings } from "../obr/settings";
+  import { loadNpcs, saveNpc } from "../storage/npcs";
+  import type { Me } from "../storage/store";
 
-  let { store, data, onopen }: {
+  let { store, data, onopen, roomId, me, settings, npcTick, onopennpc, onnpcchange }: {
     store: CharacterStore;
     data: StoreState;
     onopen: (id: string) => void;
+    roomId: string;
+    me: Me;
+    settings: RoomSettings;
+    npcTick: number;
+    onopennpc: (id: string) => void;
+    onnpcchange: () => void;
   } = $props();
+
+  const npcs = $derived.by(() => (void npcTick, Object.values(loadNpcs(roomId))));
+  function newNpc() {
+    const c = createCharacter("npc");
+    saveNpc(roomId, c, me);
+    onnpcchange();
+    onopennpc(c.id);
+  }
+  async function toggle(key: keyof RoomSettings) {
+    try { await setSettings({ ...settings, [key]: !settings[key] }); } catch (e) { importMsg = String(e); }
+  }
 
   const pct = $derived(Math.round((data.roomBytes / ROOM_LIMIT_BYTES) * 100));
 
@@ -52,14 +73,21 @@
     if (!f) return;
     try {
       const recs = fromExportFile(await f.text());
-      for (const r of recs) store.restore(r);
-      importMsg = `Restored ${recs.length} character(s).`;
+      let n = 0;
+      for (const r of recs) {
+        const c = store.decode(r);
+        // NPCs go back into the GM's private storage, never into the room.
+        if (c?.kind === "npc") { saveNpc(roomId, c, me); n++; }
+        else store.restore(r);
+      }
+      if (n) onnpcchange();
+      importMsg = `Restored ${recs.length} character(s)${n ? `, including ${n} NPC(s)` : ""}.`;
     } catch (err) {
       importMsg = `Restore failed: ${(err as Error).message}`;
     }
   }
   function backupAll() {
-    const merged: Record<string, StoredRecord> = { ...latest, ...data.records };
+    const merged: Record<string, StoredRecord> = { ...latest, ...data.records, ...loadNpcs(roomId) };
     download(`dc20-party-backup-${stamp()}.json`, toExportFile(Object.values(merged)));
   }
 </script>
@@ -86,6 +114,17 @@
     <p class="muted small">Click a row to open that sheet. Sheets open read-only; press Edit to change one.</p>
   {:else}
     <p class="muted">No characters in this room yet.</p>
+  {/if}
+
+  {#if settings.npcs}
+    <h2>NPCs <span class="muted small">(private: stored only in this browser and your backups)</span></h2>
+    {#each npcs as r (r.id)}
+      <div class="line row">
+        <span class="grow">{name(r)}</span>
+        <button onclick={() => onopennpc(r.id)}>Open</button>
+      </div>
+    {/each}
+    <button onclick={newNpc}>+ New NPC</button>
   {/if}
 
   <h2>Backups</h2>
@@ -125,6 +164,12 @@
     {#each party as p (p.r.id)}<div class="muted small">{p.c.name}: {(p.bytes / 1024).toFixed(1)} kB</div>{/each}
   </details>
 
+  <details>
+    <summary>Optional features</summary>
+    <label class="opt"><input type="checkbox" checked={settings.npcs} onchange={() => toggle("npcs")} /> NPC sheets (GM only, kept private in your browser)</label>
+    <label class="opt"><input type="checkbox" checked={settings.tokens} onchange={() => toggle("tokens")} /> Token links (right-click a token to link or open a sheet)</label>
+  </details>
+
   {#if conflicts.length}
     <details>
       <summary>Merged edits ({conflicts.length})</summary>
@@ -152,4 +197,6 @@
   .line { padding: 6px 0; border-bottom: 1px solid var(--line); }
   .grow { flex: 1; }
   .small { font-size: 11px; }
+  .opt { display: flex; gap: 6px; align-items: center; margin: 6px 0; font-size: 13px; }
+  .opt input { width: auto; }
 </style>

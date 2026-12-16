@@ -10,6 +10,10 @@
   import RollBar from "./RollBar.svelte";
   import type { RollRequest } from "./roll";
   import { checkDice, parseFormula, roll as rollDice } from "../obr/dice";
+  import { DEFAULT_SETTINGS, getSettings, onSettingsChange, type RoomSettings } from "../obr/settings";
+  import { onOpenRequest, setLastOpened, takeOpenRequest, type TokenLink } from "../obr/tokens";
+  import { loadNpcs, removeNpc, saveNpc } from "../storage/npcs";
+  import type { Character } from "../engine/character";
 
   // One character per player. The GM also gets a Party tab to view, back up
   // and restore everyone's sheets.
@@ -23,6 +27,10 @@
   /** GM must press Edit before changing another player's sheet. */
   let gmEdit = $state(false);
   let showHistory = $state(false);
+  let settings = $state<RoomSettings>({ ...DEFAULT_SETTINGS });
+  /** NPC open in the Party tab (GM only; NPCs never leave the GM's browser). */
+  let viewingNpc = $state<string | null>(null);
+  let npcTick = $state(0);
   let error = $state("");
   let fileInput: HTMLInputElement | undefined = $state();
 
@@ -46,6 +54,18 @@
       if (!Object.values(s.state.records).some((r) => r.ownerId === c.me.id)) {
         s.save({ ...createCharacter("pc"), name: c.me.isGM ? "GM character" : c.me.name });
       }
+      // Optional features (off unless the GM switches them on).
+      if (c.inOwlbear) {
+        settings = await getSettings();
+        onSettingsChange((v) => (settings = v));
+        const handle = (l: TokenLink) => {
+          if (c.me.isGM) { tab = "party"; closeViewed(); if (l.kind === "npc") viewingNpc = l.id; else viewingId = l.id; }
+          else if (l.kind === "pc") { tab = "mine"; }
+        };
+        const pending = takeOpenRequest();
+        if (pending) handle(pending);
+        onOpenRequest(handle);
+      }
       // Don't lose a pending room save if the panel is closed.
       window.addEventListener("pagehide", () => void s.flush());
       document.addEventListener("visibilitychange", () => { if (document.hidden) void s.flush(); });
@@ -57,7 +77,21 @@
   const shown = $derived(st && store && shownId ? store.character(shownId) : null);
   const editable = $derived(!!(store && shownId && st && store.canEdit(shownId)) && (tab === "mine" || gmEdit));
   const history = $derived(store && viewingId && showHistory ? (void st?.records, store.history(viewingId)) : []);
-  function closeViewed() { viewingId = null; confirmDelete = false; gmEdit = false; showHistory = false; }
+  function closeViewed() { viewingId = null; viewingNpc = null; confirmDelete = false; gmEdit = false; showHistory = false; }
+  const npc = $derived.by(() => {
+    void npcTick;
+    if (!ctx || !viewingNpc) return null;
+    const r = loadNpcs(ctx.roomId)[viewingNpc];
+    return r ? store?.decode(r) ?? null : null;
+  });
+  function saveNpcChar(c: Character) {
+    if (!ctx) return;
+    saveNpc(ctx.roomId, c, ctx.me);
+    npcTick++;
+  }
+  $effect(() => {
+    if (ctx?.me.isGM && (viewingId || viewingNpc)) setLastOpened(ctx.roomId, viewingNpc ? { id: viewingNpc, kind: "npc" } : { id: viewingId!, kind: "pc" });
+  });
 
   function exportShown() {
     const rec = shownId && st ? st.records[shownId] : undefined;
@@ -140,8 +174,24 @@
       {#if st.message}<span class="warn">{st.message}</span>{/if}
     </div>
 
-    {#if tab === "party" && !viewingId}
-      <GmView {store} data={st} onopen={(id) => { closeViewed(); viewingId = id; }} />
+    {#if tab === "party" && viewingNpc}
+      <div class="row back">
+        <button onclick={closeViewed}>← Back to party</button>
+        <span class="muted">NPC (private to you)</span>
+        <span class="grow"></span>
+        {#if confirmDelete}
+          <button class="danger" onclick={() => { removeNpc(ctx!.roomId, viewingNpc!); npcTick++; closeViewed(); }}>Yes, delete NPC</button>
+          <button onclick={() => (confirmDelete = false)}>Cancel</button>
+        {:else}
+          <button class="danger" onclick={() => (confirmDelete = true)}>Delete</button>
+        {/if}
+      </div>
+      {#if npc}<Sheet character={npc} editable={true} onchange={saveNpcChar} />{/if}
+    {:else if tab === "party" && !viewingId}
+      <GmView {store} data={st} roomId={ctx.roomId} me={ctx.me} {settings} {npcTick}
+        onopen={(id) => { closeViewed(); viewingId = id; }}
+        onopennpc={(id) => { closeViewed(); viewingNpc = id; }}
+        onnpcchange={() => npcTick++} />
     {:else if shown}
       {#if tab === "party"}
         <div class="row back">

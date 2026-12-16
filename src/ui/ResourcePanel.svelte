@@ -23,7 +23,8 @@
   let confirmRest = $state<string | null>(null);
   const v = $derived(sheet.values);
   const hpState = $derived(
-    character.resources.hp <= v.deathThreshold ? "Dead"
+    v["hp.max"] <= 0 ? "" // blank sheet: nothing to warn about yet
+    : character.resources.hp <= v.deathThreshold ? "Dead"
     : character.resources.hp <= 0 ? "Death's Door"
     : character.resources.hp <= v["hp.wellBloodied"] ? "Well-Bloodied"
     : character.resources.hp <= v["hp.bloodied"] ? "Bloodied" : "",
