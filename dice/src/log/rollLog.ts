@@ -86,7 +86,7 @@ export function entryFor(
     key: dice[0].id,
     name,
     color,
-    ...(roll.label ? { label: roll.label } : {}),
+    ...(typeof roll.label === "string" && roll.label ? { label: roll.label.slice(0, 60) } : {}),
     text: describeRoll(roll, finished),
     total: getCombinedDiceValue(roll, finished) ?? 0,
     at: Date.now(),

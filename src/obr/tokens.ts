@@ -28,7 +28,9 @@ export function takeOpenRequest(): TokenLink | null {
   try {
     const r = JSON.parse(localStorage.getItem(`dc20sheet:open-request`) || "null");
     localStorage.removeItem(`dc20sheet:open-request`);
-    return r && Date.now() - r.at < 10000 ? { id: r.id, kind: r.kind } : null;
+    return r && typeof r.id === "string" && (r.kind === "pc" || r.kind === "npc") && Date.now() - r.at < 10000
+      ? { id: r.id, kind: r.kind }
+      : null;
   } catch {
     return null;
   }
@@ -37,7 +39,8 @@ export function takeOpenRequest(): TokenLink | null {
 export function onOpenRequest(cb: (l: TokenLink) => void): () => void {
   return OBR.broadcast.onMessage(OPEN_CHANNEL, (e) => {
     localStorage.removeItem(`dc20sheet:open-request`);
-    cb(e.data as TokenLink);
+    const l = e.data as TokenLink;
+    if (l && typeof l.id === "string" && (l.kind === "pc" || l.kind === "npc")) cb({ id: l.id, kind: l.kind });
   });
 }
 

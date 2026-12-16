@@ -5,13 +5,17 @@ import { DiceRoll } from "../types/DiceRoll";
 import { addToLog, entryFor } from "./rollLog";
 
 function record(name: string, color: string, metadata: Record<string, unknown>) {
-  const entry = entryFor(
-    name,
-    color,
-    metadata[getPluginId("roll")] as DiceRoll | undefined,
-    metadata[getPluginId("rollValues")] as Record<string, number | null> | undefined
-  );
-  if (entry) addToLog(entry);
+  try {
+    const entry = entryFor(
+      String(name ?? ""),
+      String(color ?? ""),
+      metadata[getPluginId("roll")] as DiceRoll | undefined,
+      metadata[getPluginId("rollValues")] as Record<string, number | null> | undefined
+    );
+    if (entry) addToLog(entry);
+  } catch {
+    // malformed roll from another client: skip it
+  }
 }
 
 /** Log every finished roll of the party (and this player) to localStorage */

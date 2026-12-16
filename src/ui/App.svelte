@@ -11,7 +11,7 @@
   import RollBar from "./RollBar.svelte";
   import type { RollRequest } from "./roll";
   import { countDice, parseFormula, prepare as prepareDice, waitForResult, type DiceCounts } from "../obr/dice";
-  import { attackOutcome, computeSheet } from "../engine";
+  import { attackOutcome, getRuleset, LATEST_RULESET } from "../engine";
   import type { LastRoll } from "./RollBar.svelte";
   import { DEFAULT_SETTINGS, getSettings, onSettingsChange, type RoomSettings } from "../obr/settings";
   import { onOpenRequest, setLastOpened, takeOpenRequest, type TokenLink } from "../obr/tokens";
@@ -177,12 +177,12 @@
       lastRoll = { label, text: String(res.total), ok: true, detail: [`d20 ${natural} ${sgn(r.modifier)}`] };
       return;
     }
-    const sheetNow = computeSheet(shown!);
-    const out = attackOutcome(sheetNow.ruleset.attackRules, res.total, natural, r.damage);
+    const rules = getRuleset(shown?.ruleset ?? LATEST_RULESET).attackRules;
+    const out = attackOutcome(rules, res.total, natural, r.damage);
     const detail = [`d20 ${natural} ${sgn(r.modifier)}${out.crit ? ", natural 20: critical" : ""}`];
     if (out.critMiss) detail.push("Natural 1: critical miss, no damage.");
     for (const t of out.tiers) detail.push(`${t.label} (defense ${t.maxDefense} or less): ${t.damage} damage`);
-    if (!out.critMiss) detail.push(`+1 more damage for every further ${sheetNow.ruleset.attackRules.extraDamageEvery} over.`);
+    if (!out.critMiss) detail.push(`+1 more damage for every further ${rules.extraDamageEvery} over.`);
     lastRoll = { label, text: String(res.total), ok: true, detail };
   }
 
@@ -218,6 +218,7 @@
           <span class="muted small">{(used / 1024).toFixed(1)}/{(st.budget / 1024).toFixed(1)} kB</span>
         </span>
       {/if}
+      {#if st.browserCopyFailed}<span class="warn">This browser couldn't store its backup copy (storage full or blocked). The room copy still saves; ask your GM to back up.</span>{/if}
       {#if roomLevel(st.roomBytes) === "danger"}<span class="warn">Room storage is almost full; tell your GM.</span>{/if}
     </div>
 

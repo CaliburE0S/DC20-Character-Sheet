@@ -53,9 +53,13 @@ export function CriticalEffect({
 }) {
   const finishedCritical = useMemo<{ key: string; critical: Critical } | null>(() => {
     if (!roll || !values || roll.hidden) return null;
-    const dice = getDieFromDice(roll);
-    if (dice.length === 0 || dice.some((d) => typeof values[d.id] !== "number")) return null;
-    return { key: dice[0].id, critical: getCritical(roll, values) };
+    try {
+      const dice = getDieFromDice(roll);
+      if (dice.length === 0 || dice.some((d) => typeof values[d.id] !== "number")) return null;
+      return { key: dice[0].id, critical: getCritical(roll, values) };
+    } catch {
+      return null; // malformed roll from another client: no effect
+    }
   }, [roll, values]);
 
   // A roll already finished when this tray appears is not replayed

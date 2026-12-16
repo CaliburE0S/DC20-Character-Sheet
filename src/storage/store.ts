@@ -45,6 +45,8 @@ export interface StoreState {
   budget: number;
   /** sheets whose latest edit is too big for their share (kept in the browser) */
   overBudget: Record<string, { bytes: number; budget: number }>;
+  /** the browser backup copy could not be written (storage full or blocked) */
+  browserCopyFailed: boolean;
 }
 
 const ROOM_DEBOUNCE_MS = 700;
@@ -72,7 +74,7 @@ function sameCharacter(a: string, b: string) {
 }
 
 export class CharacterStore {
-  state: StoreState = { records: {}, roomBytes: 0, status: "saved", message: "", conflicts: [], budget: 0, overBudget: {} };
+  state: StoreState = { records: {}, roomBytes: 0, status: "saved", message: "", conflicts: [], budget: 0, overBudget: {}, browserCopyFailed: false };
   private partySize = DEFAULT_PARTY_SIZE;
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
   private verifyTimers = new Set<ReturnType<typeof setTimeout>>();
@@ -221,7 +223,9 @@ export class CharacterStore {
     this.pending.set(rec.id, rec);
     if (rec.ownerId === this.me.id) {
       const b = this.bases.get(rec.id);
-      this.loc.saveMine(this.roomId, { ...rec, dirty: true, baseRev: b?.rev ?? 0, baseData: b?.data });
+      const ok = this.loc.saveMine(this.roomId, { ...rec, dirty: true, baseRev: b?.rev ?? 0, baseData: b?.data });
+      if (ok !== this.state.browserCopyFailed) return;
+      this.emit({ browserCopyFailed: !ok });
     }
   }
 
