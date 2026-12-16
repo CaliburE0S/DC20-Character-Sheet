@@ -17,9 +17,37 @@ export interface Modifier {
   enabled: boolean;
 }
 
+export type Part = { label: string; value: number };
+
+/** A base value with the steps that produced it, shown in the stat's breakdown. */
+export interface Formula {
+  value: number;
+  steps: Part[];
+  /** how the steps combine when it isn't a plain sum, e.g. "highest of" */
+  note?: string;
+}
+
+/** Plain sum of labelled steps. Zero steps are kept out of the display. */
+export function sum(...steps: Part[]): Formula {
+  return { value: steps.reduce((t, p) => t + p.value, 0), steps };
+}
+
+/** The highest of several labelled values. */
+export function highest(...steps: Part[]): Formula {
+  return { value: Math.max(...steps.map((p) => p.value)), steps, note: "highest of" };
+}
+
+/** A value computed some other way, with a note on how. */
+export function noted(value: number, note: string, ...steps: Part[]): Formula {
+  return { value, steps, note };
+}
+
 export interface Breakdown {
   key: string;
   base: number;
+  /** how the base was worked out, if the ruleset said */
+  steps?: Part[];
+  note?: string;
   parts: { label: string; value: number }[];
   set?: { label: string; value: number };
   override?: number;
@@ -36,7 +64,9 @@ export class Calc {
   ) {}
 
   /** `extra` are rule-driven parts (e.g. Exhaustion) shown in the breakdown. */
-  stat(key: string, base: number, extra: { label: string; value: number }[] = []): number {
+  stat(key: string, baseIn: number | Formula, extra: Part[] = []): number {
+    const f = typeof baseIn === "number" ? undefined : baseIn;
+    const base = f ? f.value : (baseIn as number);
     const mods = this.modifiers.filter((m) => m.enabled && m.target === key);
     const parts = [
       ...extra.filter((p) => p.value !== 0),
@@ -50,7 +80,7 @@ export class Calc {
     const override = typeof ov === "number" && Number.isFinite(ov) ? ov : undefined;
     if (override !== undefined) value = override;
     this.values[key] = value;
-    this.breakdown[key] = { key, base, parts, set, override, value };
+    this.breakdown[key] = { key, base, parts, set, override, value, ...(f ? { steps: f.steps, note: f.note } : {}) };
     return value;
   }
 

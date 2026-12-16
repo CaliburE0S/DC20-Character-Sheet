@@ -13,6 +13,7 @@
 import type { Ruleset } from "../../ruleset";
 import { CONDITIONS_0_10 } from "./conditions";
 import { cantMove, conditionParts } from "../../conditions";
+import { highest, noted, sum, type Part } from "../../calc";
 import { deriveTrades, exhaustionPart, masteryLimit, TRADES_0_10 } from "../shared";
 
 const ATTRS = [
@@ -140,60 +141,62 @@ export const dc20_0_10_5: Ruleset = {
     const level = c.level;
 
     // Attributes: characters can't go below -2.
-    for (const a of ATTRS) calc.stat(`attr.${a.key}`, Math.max(c.attributes[a.key as keyof typeof c.attributes] ?? 0, -2));
+    for (const a of ATTRS) calc.stat(`attr.${a.key}`, noted(Math.max(c.attributes[a.key as keyof typeof c.attributes] ?? 0, -2), "entered value (lowest −2)"));
     const attr = (k: string) => calc.get(`attr.${k}`);
+    const A = (k: string): Part => ({ label: k === "prime" ? "Prime" : ATTRS.find((a) => a.key === k)!.label, value: k === "prime" ? calc.get("prime") : attr(k) });
     // Exhaustion (conditions tracker) lowers checks and saves.
     const exh = exhaustionPart(c);
-    for (const a of ATTRS) calc.stat(`check.${a.key}`, attr(a.key), exh);
+    for (const a of ATTRS) calc.stat(`check.${a.key}`, sum(A(a.key)), exh);
 
-    const cm = calc.stat("cm", Math.ceil(level / 2));
-    const prime = calc.stat("prime", Math.max(...ATTRS.map((a) => attr(a.key))));
+    const cm = calc.stat("cm", noted(Math.ceil(level / 2), "half your level, rounded up", { label: "Level", value: level }));
+    const CM: Part = { label: "Combat Mastery", value: cm };
+    const prime = calc.stat("prime", highest(...ATTRS.map((a) => A(a.key))));
+    const PRIME: Part = { label: "Prime", value: prime };
 
     // Saves: attribute + Combat Mastery (save mastery is on by default for characters).
-    for (const a of ATTRS) calc.stat(`save.${a.key}`, attr(a.key) + cm, exh);
-    calc.stat("save.physical", Math.max(calc.get("save.mig"), calc.get("save.agi")));
-    calc.stat("save.mental", Math.max(calc.get("save.int"), calc.get("save.cha")));
+    for (const a of ATTRS) calc.stat(`save.${a.key}`, sum(A(a.key), CM), exh);
+    calc.stat("save.physical", highest({ label: "Might save", value: calc.get("save.mig") }, { label: "Agility save", value: calc.get("save.agi") }));
+    calc.stat("save.mental", highest({ label: "Intelligence save", value: calc.get("save.int") }, { label: "Charisma save", value: calc.get("save.cha") }));
 
-    calc.stat("initiative", attr("agi") + cm);
-    calc.stat("attack", prime + cm, exh);
-    calc.stat("languageCheck", Math.max(calc.get("check.int"), calc.get("check.cha")));
-    calc.stat("saveDC", 10 + prime + cm, exh);
+    calc.stat("initiative", sum(A("agi"), CM));
+    calc.stat("attack", sum(PRIME, CM), exh);
+    calc.stat("languageCheck", highest({ label: "Intelligence check", value: calc.get("check.int") }, { label: "Charisma check", value: calc.get("check.cha") }));
+    calc.stat("saveDC", sum({ label: "Base", value: 10 }, PRIME, CM), exh);
 
     // Defenses: standard formulas, then Heavy/Brutal thresholds.
-    const pd = calc.stat("pd", 8 + cm + attr("agi") + attr("int"));
-    calc.stat("pd.heavy", pd + 5);
-    calc.stat("pd.brutal", pd + 10);
-    const ad = calc.stat("ad", 8 + cm + attr("mig") + attr("cha"));
-    calc.stat("ad.heavy", ad + 5);
-    calc.stat("ad.brutal", ad + 10);
+    const pd = calc.stat("pd", sum({ label: "Base", value: 8 }, CM, A("agi"), A("int")));
+    calc.stat("pd.heavy", sum({ label: "Precision Defense", value: pd }, { label: "Heavy", value: 5 }));
+    calc.stat("pd.brutal", sum({ label: "Precision Defense", value: pd }, { label: "Brutal", value: 10 }));
+    const ad = calc.stat("ad", sum({ label: "Base", value: 8 }, CM, A("mig"), A("cha")));
+    calc.stat("ad.heavy", sum({ label: "Area Defense", value: ad }, { label: "Heavy", value: 5 }));
+    calc.stat("ad.brutal", sum({ label: "Area Defense", value: ad }, { label: "Brutal", value: 10 }));
 
     // Resources. Class/ancestry contributions are entered manually until the
     // class progression data is added with the 0.11 ruleset.
     const r = c.resources;
-    const hpMax = calc.stat("hp.max", r.hpBase + attr("mig"), conditionParts(c, dc20_0_10_5, "hp.max"));
-    calc.stat("hp.bloodied", Math.floor(hpMax / 2));
-    calc.stat("hp.wellBloodied", Math.floor(hpMax / 4));
-    calc.stat("deathThreshold", -(prime + cm));
-    calc.stat("sp.max", r.spBase);
-    calc.stat("mp.max", r.mpBase);
-    calc.stat("spendLimit", cm);
-    calc.stat("grit.max", 2 + attr("cha"));
-    calc.stat("restPoints.max", hpMax);
+    const hpMax = calc.stat("hp.max", sum({ label: "Class & ancestry HP", value: r.hpBase }, A("mig")), conditionParts(c, dc20_0_10_5, "hp.max"));
+    calc.stat("hp.bloodied", noted(Math.floor(hpMax / 2), "half of max HP, rounded down", { label: "Max HP", value: hpMax }));
+    calc.stat("hp.wellBloodied", noted(Math.floor(hpMax / 4), "a quarter of max HP, rounded down", { label: "Max HP", value: hpMax }));
+    calc.stat("deathThreshold", noted(-(prime + cm), "minus (Prime + Combat Mastery)", PRIME, CM));
+    calc.stat("sp.max", sum({ label: "Stamina from class", value: r.spBase }));
+    calc.stat("mp.max", sum({ label: "Mana from class", value: r.mpBase }));
+    calc.stat("spendLimit", sum(CM));
+    calc.stat("grit.max", sum({ label: "Base", value: 2 }, A("cha")));
+    calc.stat("restPoints.max", sum({ label: "Max HP", value: hpMax }));
 
     // Speed: Exhaustion lowers it (actor-calculations.mjs _movement); Immobilized etc. stop you.
     const stop = cantMove(c, dc20_0_10_5);
     const speedParts = [...exh];
     if (stop) speedParts.push({ label: `${stop}: can't move`, value: -5 - exh.reduce((t, p) => t + p.value, 0) });
-    calc.stat("speed", 5, speedParts);
-    calc.stat("jump", Math.max(attr("agi"), 1));
+    calc.stat("speed", sum({ label: "Base", value: 5 }), speedParts);
+    calc.stat("jump", noted(Math.max(attr("agi"), 1), "Agility, at least 1", A("agi")));
 
     // Skills: attribute + 2 x mastery. Mastery cap rises every 5 levels.
     const limit = Math.min(masteryLimit(level), MAX_MASTERY);
     for (const s of SKILLS) {
       const mastery = c.skills[s.key] ?? 0;
       if (mastery > limit) warnings.push(`${s.label} mastery ${mastery} is above the level ${level} limit of ${limit}.`);
-      const base = s.attribute === "prime" ? prime : attr(s.attribute);
-      calc.stat(`skill.${s.key}`, base + 2 * mastery, exh);
+      calc.stat(`skill.${s.key}`, sum(A(s.attribute), { label: `Mastery ${mastery} × 2`, value: 2 * mastery }), exh);
     }
     deriveTrades(c, calc, TRADES_0_10, attr, exh, warnings);
     return warnings;

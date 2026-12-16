@@ -1,7 +1,7 @@
 // Helpers shared by DC20 rulesets. Only mechanics that are identical in every
 // ruleset that uses them live here; anything version-specific stays in the
 // ruleset's own folder.
-import type { Calc } from "../calc";
+import { sum, type Calc } from "../calc";
 import type { Character } from "../character";
 
 export type Part = { label: string; value: number };
@@ -42,8 +42,10 @@ export function deriveTrades(
   for (const t of trades) {
     const mastery = c.skills[`trade.${t.key}`] ?? 0;
     if (mastery > limit) warnings.push(`${t.label} mastery ${mastery} is above the level ${c.level} limit of ${limit}.`);
-    const base = Math.max(...t.attributes.map(attrValue));
-    calc.stat(`trade.${t.key}`, base + 2 * mastery, exhaustion);
+    const NAMES: Record<string, string> = { mig: "Might", agi: "Agility", cha: "Charisma", int: "Intelligence" };
+    const attrs = t.attributes.map((k) => ({ label: NAMES[k] ?? k, value: attrValue(k) }));
+    const best = attrs.reduce((a, b) => (b.value > a.value ? b : a));
+    calc.stat(`trade.${t.key}`, sum(best, { label: `Mastery ${mastery} × 2`, value: 2 * mastery }), exhaustion);
   }
 }
 

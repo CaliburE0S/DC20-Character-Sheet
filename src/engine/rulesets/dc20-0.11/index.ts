@@ -12,6 +12,7 @@
 import type { Ruleset } from "../../ruleset";
 import { CONDITIONS_0_11 } from "./conditions";
 import { cantMove, conditionParts } from "../../conditions";
+import { highest, noted, sum, type Part } from "../../calc";
 import { deriveTrades, exhaustionPart, masteryLimit, TRADES_0_10 } from "../shared";
 
 const ATTRS = [
@@ -158,70 +159,72 @@ export const dc20_0_11: Ruleset = {
     const level = c.level;
 
     // Attributes: characters can't go below -2.
-    for (const a of ATTRS) calc.stat(`attr.${a.key}`, Math.max(c.attributes[a.key as keyof typeof c.attributes] ?? 0, -2));
+    for (const a of ATTRS) calc.stat(`attr.${a.key}`, noted(Math.max(c.attributes[a.key as keyof typeof c.attributes] ?? 0, -2), "entered value (lowest −2)"));
     const attr = (k: string) => calc.get(`attr.${k}`);
+    const A = (k: string): Part => ({ label: k === "prime" ? "Prime" : ATTRS.find((a) => a.key === k)!.label, value: k === "prime" ? calc.get("prime") : attr(k) });
     const exh = exhaustionPart(c);
-    for (const a of ATTRS) calc.stat(`check.${a.key}`, attr(a.key), exh);
+    for (const a of ATTRS) calc.stat(`check.${a.key}`, sum(A(a.key)), exh);
 
-    const cm = calc.stat("cm", Math.ceil(level / 2));
-    const prime = calc.stat("prime", Math.max(...ATTRS.map((a) => attr(a.key))));
-    calc.stat("tier", tierOf(level));
+    const cm = calc.stat("cm", noted(Math.ceil(level / 2), "half your level, rounded up", { label: "Level", value: level }));
+    const CM: Part = { label: "Combat Mastery", value: cm };
+    const prime = calc.stat("prime", highest(...ATTRS.map((a) => A(a.key))));
+    const PRIME: Part = { label: "Prime", value: prime };
+    calc.stat("tier", noted(tierOf(level), "1 + level ÷ 5, rounded down", { label: "Level", value: level }));
 
     // Save Points (actorData.mjs savePoints: max "2 + @chaValue"; spent = sum of points).
-    const spMax = calc.stat("savePoints.max", 2 + attr("cha"));
+    const spMax = calc.stat("savePoints.max", sum({ label: "Base", value: 2 }, A("cha")));
     let spent = 0;
     for (const a of ATTRS) {
       const raw = c.savePoints?.[a.key as keyof typeof c.savePoints] ?? 0;
       const pts = Math.max(0, Math.min(SAVE_POINTS_PER_ATTRIBUTE, raw));
       spent += pts;
       const parts = [...(pts ? [{ label: "Save Points", value: pts }] : []), ...exh];
-      calc.stat(`save.${a.key}`, attr(a.key) + cm, parts);
+      calc.stat(`save.${a.key}`, sum(A(a.key), CM), parts);
     }
-    calc.stat("savePoints.left", spMax - spent);
+    calc.stat("savePoints.left", sum({ label: "Save Points", value: spMax }, { label: "Assigned", value: -spent }));
     if (spent > spMax) warnings.push(`${spent} Save Points are assigned but only ${spMax} are available.`);
-    calc.stat("save.physical", Math.max(calc.get("save.mig"), calc.get("save.agi")));
-    calc.stat("save.mental", Math.max(calc.get("save.int"), calc.get("save.cha")));
+    calc.stat("save.physical", highest({ label: "Might save", value: calc.get("save.mig") }, { label: "Agility save", value: calc.get("save.agi") }));
+    calc.stat("save.mental", highest({ label: "Intelligence save", value: calc.get("save.int") }, { label: "Charisma save", value: calc.get("save.cha") }));
 
-    calc.stat("initiative", attr("agi") + cm);
-    calc.stat("attack", prime + cm, exh);
-    calc.stat("saveDC", 10 + prime + cm, exh);
-    calc.stat("languageCheck", Math.max(calc.get("check.int"), calc.get("check.cha")));
+    calc.stat("initiative", sum(A("agi"), CM));
+    calc.stat("attack", sum(PRIME, CM), exh);
+    calc.stat("saveDC", sum({ label: "Base", value: 10 }, PRIME, CM), exh);
+    calc.stat("languageCheck", highest({ label: "Intelligence check", value: calc.get("check.int") }, { label: "Charisma check", value: calc.get("check.cha") }));
 
     // Defenses: same standard formulas as 0.10 (config.mjs), then Heavy/Brutal thresholds.
-    const pd = calc.stat("pd", 8 + cm + attr("agi") + attr("int"));
-    calc.stat("pd.heavy", pd + 5);
-    calc.stat("pd.brutal", pd + 10);
-    const ad = calc.stat("ad", 8 + cm + attr("mig") + attr("cha"));
-    calc.stat("ad.heavy", ad + 5);
-    calc.stat("ad.brutal", ad + 10);
+    const pd = calc.stat("pd", sum({ label: "Base", value: 8 }, CM, A("agi"), A("int")));
+    calc.stat("pd.heavy", sum({ label: "Precision Defense", value: pd }, { label: "Heavy", value: 5 }));
+    calc.stat("pd.brutal", sum({ label: "Precision Defense", value: pd }, { label: "Brutal", value: 10 }));
+    const ad = calc.stat("ad", sum({ label: "Base", value: 8 }, CM, A("mig"), A("cha")));
+    calc.stat("ad.heavy", sum({ label: "Area Defense", value: ad }, { label: "Heavy", value: 5 }));
+    calc.stat("ad.brutal", sum({ label: "Area Defense", value: ad }, { label: "Brutal", value: 10 }));
 
     // Resources. Max HP uses migHpBonus (actor-roll.mjs): 2 x Might from level 1.
     const r = c.resources;
     const migHp = level > 0 ? 2 * attr("mig") : attr("mig");
-    const hpMax = calc.stat("hp.max", r.hpBase + migHp, conditionParts(c, dc20_0_11, "hp.max"));
-    calc.stat("hp.bloodied", Math.floor(hpMax / 2));
-    calc.stat("hp.wellBloodied", Math.floor(hpMax / 4));
-    calc.stat("deathThreshold", -(prime + cm));
-    calc.stat("sp.max", r.spBase);
-    calc.stat("mp.max", r.mpBase);
-    calc.stat("spendLimit", cm);
-    calc.stat("restPoints.max", hpMax);
+    const hpMax = calc.stat("hp.max", sum({ label: "Class & ancestry HP", value: r.hpBase }, { label: level > 0 ? "2 × Might" : "Might", value: migHp }), conditionParts(c, dc20_0_11, "hp.max"));
+    calc.stat("hp.bloodied", noted(Math.floor(hpMax / 2), "half of max HP, rounded down", { label: "Max HP", value: hpMax }));
+    calc.stat("hp.wellBloodied", noted(Math.floor(hpMax / 4), "a quarter of max HP, rounded down", { label: "Max HP", value: hpMax }));
+    calc.stat("deathThreshold", noted(-(prime + cm), "minus (Prime + Combat Mastery)", PRIME, CM));
+    calc.stat("sp.max", sum({ label: "Stamina from class", value: r.spBase }));
+    calc.stat("mp.max", sum({ label: "Mana from class", value: r.mpBase }));
+    calc.stat("spendLimit", sum(CM));
+    calc.stat("restPoints.max", sum({ label: "Max HP", value: hpMax }));
 
     // Speed: Exhaustion lowers it (actor-calculations.mjs _movement); Immobilized etc. stop you.
     const stop = cantMove(c, dc20_0_11);
     const speedParts = [...exh];
     if (stop) speedParts.push({ label: `${stop}: can't move`, value: -5 - exh.reduce((t, p) => t + p.value, 0) });
-    calc.stat("speed", 5, speedParts);
-    calc.stat("startingMovement", 2 + attr("agi"));
+    calc.stat("speed", sum({ label: "Base", value: 5 }), speedParts);
+    calc.stat("startingMovement", sum({ label: "Base", value: 2 }, A("agi")));
 
     // Skills: attribute + 2 x mastery, passive = modifier + 10.
     const limit = Math.min(masteryLimit(level), MAX_MASTERY);
     for (const s of SKILLS) {
       const mastery = c.skills[s.key] ?? 0;
       if (mastery > limit) warnings.push(`${s.label} mastery ${mastery} is above the level ${level} limit of ${limit}.`);
-      const base = s.attribute === "prime" ? prime : attr(s.attribute);
-      const mod = calc.stat(`skill.${s.key}`, base + 2 * mastery, exh);
-      calc.stat(`passive.${s.key}`, mod + 10);
+      const mod = calc.stat(`skill.${s.key}`, sum(A(s.attribute), { label: `Mastery ${mastery} × 2`, value: 2 * mastery }), exh);
+      calc.stat(`passive.${s.key}`, sum({ label: s.label, value: mod }, { label: "Base", value: 10 }));
     }
     deriveTrades(c, calc, TRADES, attr, exh, warnings);
     return warnings;
