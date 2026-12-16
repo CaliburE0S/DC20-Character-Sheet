@@ -134,20 +134,17 @@
     let counts: DiceCounts;
     let bonus: number;
     let advantage: "ADVANTAGE" | "DISADVANTAGE" | null = null;
+    let advantageLevel = 1;
     let manual: string;
     if (r.kind === "check") {
       const n = 1 + Math.abs(edge);
       const keep = edge > 0 ? "highest" : "lowest";
       manual = `${n > 1 ? `${n}d20 keep ${keep}` : "d20"} ${sgn(r.modifier)}`;
       bonus = r.modifier;
-      if (n <= 2) {
-        // The Dice window's Adv/Dis toggle rolls 2d20 and keeps one
-        counts = { D20: 1 };
-        advantage = edge > 0 ? "ADVANTAGE" : edge < 0 ? "DISADVANTAGE" : null;
-      } else {
-        // Stacked advantage: the toggle only does one step, so pick n d20s
-        counts = { D20: n };
-      }
+      // The Dice window keeps only the best (or worst) d20 of the group
+      counts = { D20: 1 };
+      advantage = edge > 0 ? "ADVANTAGE" : edge < 0 ? "DISADVANTAGE" : null;
+      advantageLevel = Math.abs(edge) || 1;
       edge = 0;
     } else {
       manual = r.formula;
@@ -156,10 +153,9 @@
       counts = countDice(req);
       bonus = req.bonus ?? 0;
     }
-    const ok = await prepareDice(counts, bonus, advantage, hiddenRoll);
-    const extra = r.kind === "check" && Object.values(counts)[0]! > 1 && !advantage ? `, keep the ${manual.includes("highest") ? "highest" : "lowest"} d20` : "";
+    const ok = await prepareDice(counts, bonus, advantage, advantageLevel, hiddenRoll);
     lastRoll = ok
-      ? { label, text: `${manual} is set in Dice. Press Roll there${extra}.`, ok: true }
+      ? { label, text: `${manual} is set in Dice. Press Roll there.`, ok: true }
       : { label, text: `Roll ${manual} (couldn't reach the DC20 Dice extension, is it added to this room?)`, ok: false };
   }
 

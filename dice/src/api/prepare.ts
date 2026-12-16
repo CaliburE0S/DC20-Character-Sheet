@@ -18,6 +18,7 @@ function applyPrepare(m: PrepareMessage) {
   }
   controls.setDiceBonus(m.bonus ?? 0);
   controls.setDiceAdvantage(m.advantage ?? null);
+  controls.setDiceAdvantageLevel(m.advantage ? m.advantageLevel ?? 1 : 1);
   if (m.hidden !== undefined && Boolean(m.hidden) !== controls.diceHidden) {
     controls.toggleDiceHidden();
   }

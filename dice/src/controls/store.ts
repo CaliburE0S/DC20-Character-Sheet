@@ -8,6 +8,15 @@ import { generateDiceId } from "../helpers/generateDiceId";
 
 export type Advantage = "ADVANTAGE" | "DISADVANTAGE" | null;
 export type DiceCounts = Record<string, number>;
+/** Steps of advantage/disadvantage: level n rolls n + 1 dice and keeps one */
+export const MAX_ADVANTAGE_LEVEL = 3;
+
+/** Short label like "Adv", "Adv ×2", "Dis ×3" */
+export function advantageLabel(advantage: Advantage, level = 1) {
+  if (!advantage) return "";
+  const name = advantage === "ADVANTAGE" ? "Adv" : "Dis";
+  return level > 1 ? `${name} ×${level}` : name;
+}
 
 interface DiceControlsState {
   diceSet: DiceSet;
@@ -16,6 +25,7 @@ interface DiceControlsState {
   diceCounts: DiceCounts;
   diceBonus: number;
   diceAdvantage: Advantage;
+  diceAdvantageLevel: number;
   diceHidden: boolean;
   diceRollPressTime: number | null;
   fairnessTesterOpen: boolean;
@@ -25,6 +35,7 @@ interface DiceControlsState {
   incrementDieCount: (id: string) => void;
   decrementDieCount: (id: string) => void;
   setDiceAdvantage: (advantage: Advantage) => void;
+  setDiceAdvantageLevel: (level: number) => void;
   setDiceBonus: (bonus: number) => void;
   toggleDiceHidden: () => void;
   setDiceRollPressTime: (time: number | null) => void;
@@ -43,6 +54,7 @@ export const useDiceControlsStore = create<DiceControlsState>()(
     diceCounts: initialDiceCounts,
     diceBonus: 0,
     diceAdvantage: null,
+    diceAdvantageLevel: 1,
     diceHidden: false,
     diceRollPressTime: null,
     fairnessTesterOpen: false,
@@ -101,6 +113,15 @@ export const useDiceControlsStore = create<DiceControlsState>()(
     setDiceAdvantage(advantage) {
       set((state) => {
         state.diceAdvantage = advantage;
+        if (advantage === null) state.diceAdvantageLevel = 1;
+      });
+    },
+    setDiceAdvantageLevel(level) {
+      set((state) => {
+        state.diceAdvantageLevel = Math.max(
+          1,
+          Math.min(MAX_ADVANTAGE_LEVEL, Math.round(level) || 1)
+        );
       });
     },
     toggleDiceHidden() {
@@ -141,8 +162,10 @@ function getDiceByIdFromSet(diceSet: DiceSet) {
 export function getDiceToRoll(
   counts: DiceCounts,
   advantage: Advantage,
-  diceById: Record<string, Die>
+  diceById: Record<string, Die>,
+  advantageLevel = 1
 ) {
+  const keepFrom = Math.max(1, Math.min(MAX_ADVANTAGE_LEVEL, advantageLevel)) + 1;
   const dice: (Die | Dice)[] = [];
   const countEntries = Object.entries(counts);
   for (const [id, count] of countEntries) {
@@ -165,36 +188,23 @@ export function getDiceToRoll(
           dice.push({ id: generateDiceId(), style, type });
         }
       } else {
-        // Rolling with advantage or disadvantage
+        // Rolling with advantage or disadvantage: roll `keepFrom` dice, keep one
         const combination = advantage === "ADVANTAGE" ? "HIGHEST" : "LOWEST";
-        if (type === "D100") {
-          // Push 2 d100s and d10s
-          dice.push({
-            dice: [
-              {
-                dice: [
-                  { id: generateDiceId(), style, type: "D100" },
-                  { id: generateDiceId(), style, type: "D10" },
-                ],
-              },
-              {
-                dice: [
-                  { id: generateDiceId(), style, type: "D100" },
-                  { id: generateDiceId(), style, type: "D10" },
-                ],
-              },
-            ],
-            combination,
-          });
-        } else {
-          dice.push({
-            dice: [
-              { id: generateDiceId(), style, type },
-              { id: generateDiceId(), style, type },
-            ],
-            combination,
-          });
+        const group: (Die | Dice)[] = [];
+        for (let j = 0; j < keepFrom; j++) {
+          if (type === "D100") {
+            // Each d100 is a d100 and a d10
+            group.push({
+              dice: [
+                { id: generateDiceId(), style, type: "D100" },
+                { id: generateDiceId(), style, type: "D10" },
+              ],
+            });
+          } else {
+            group.push({ id: generateDiceId(), style, type });
+          }
         }
+        dice.push({ dice: group, combination });
       }
     }
   }

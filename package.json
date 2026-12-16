@@ -1,7 +1,7 @@
 {
   "name": "dc20-character-sheet",
   "private": true,
-  "version": "0.8.1",
+  "version": "0.8.2",
   "type": "module",
   "description": "DC20 Beta 0.10.5 character sheet extension for Owlbear Rodeo",
   "scripts": {

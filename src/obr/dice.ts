@@ -119,8 +119,9 @@ export async function prepare(
   counts: DiceCounts,
   bonus: number,
   advantage: "ADVANTAGE" | "DISADVANTAGE" | null,
+  advantageLevel = 1,
   hidden = false,
 ): Promise<boolean> {
   // Answered by the Dice background page, which opens the Dice window if needed
-  return !!(await request({ type: "prepare", counts, bonus, advantage, hidden }, 1500));
+  return !!(await request({ type: "prepare", counts, bonus, advantage, advantageLevel: Math.min(Math.max(advantageLevel, 1), 3), hidden }, 1500));
 }

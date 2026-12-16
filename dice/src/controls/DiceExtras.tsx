@@ -16,6 +16,12 @@ export function DiceExtras() {
   const setBonus = useDiceControlsStore((state) => state.setDiceBonus);
   const advantage = useDiceControlsStore((state) => state.diceAdvantage);
   const setAdvantage = useDiceControlsStore((state) => state.setDiceAdvantage);
+  const advantageLevel = useDiceControlsStore(
+    (state) => state.diceAdvantageLevel
+  );
+  const setAdvantageLevel = useDiceControlsStore(
+    (state) => state.setDiceAdvantageLevel
+  );
 
   const clearRoll = useDiceRollStore((state) => state.clearRoll);
   const roll = useDiceRollStore((state) => state.roll);
@@ -86,8 +92,13 @@ export function DiceExtras() {
           <Divider variant="middle" />
           <DieAdvantage
             advantage={advantage}
+            level={advantageLevel}
             onChange={(advantage) => {
               setAdvantage(advantage);
+              clearRollIfNeeded();
+            }}
+            onLevelChange={(level) => {
+              setAdvantageLevel(level);
               clearRollIfNeeded();
             }}
           />

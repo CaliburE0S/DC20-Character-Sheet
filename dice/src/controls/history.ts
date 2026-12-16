@@ -7,6 +7,7 @@ export interface RecentRoll {
   counts: DiceCounts;
   bonus: number;
   advantage: Advantage;
+  advantageLevel?: number;
   diceById: Record<string, Die>;
 }
 

@@ -26,6 +26,12 @@ export function isPrepare(message: unknown): message is PrepareMessage {
   if (m.bonus !== undefined && (!Number.isInteger(m.bonus) || Math.abs(m.bonus) > 999)) {
     return false;
   }
+  if (
+    m.advantageLevel !== undefined &&
+    (!Number.isInteger(m.advantageLevel) || m.advantageLevel < 1 || m.advantageLevel > 3)
+  ) {
+    return false;
+  }
   return [undefined, null, "ADVANTAGE", "DISADVANTAGE"].includes(m.advantage);
 }
 

@@ -19,7 +19,7 @@ import { RerollDiceIcon } from "../icons/RerollDiceIcon";
 import { GradientOverlay } from "./GradientOverlay";
 import { useDiceRollStore } from "../dice/store";
 import { DiceResults } from "./DiceResults";
-import { getDiceToRoll, useDiceControlsStore } from "./store";
+import { advantageLabel, getDiceToRoll, useDiceControlsStore } from "./store";
 import { DiceType } from "../types/DiceType";
 import { useDiceHistoryStore } from "./history";
 import { Die } from "../types/Die";
@@ -95,6 +95,9 @@ function DicePickedControls() {
   const setBonus = useDiceControlsStore((state) => state.setDiceBonus);
   const advantage = useDiceControlsStore((state) => state.diceAdvantage);
   const setAdvantage = useDiceControlsStore((state) => state.setDiceAdvantage);
+  const advantageLevel = useDiceControlsStore(
+    (state) => state.diceAdvantageLevel
+  );
 
   const resetDiceCounts = useDiceControlsStore(
     (state) => state.resetDiceCounts
@@ -104,7 +107,7 @@ function DicePickedControls() {
 
   function handleRoll() {
     if (hasDice && rollPressTime) {
-      const dice = getDiceToRoll(counts, advantage, diceById);
+      const dice = getDiceToRoll(counts, advantage, diceById, advantageLevel);
       const activeTimeSeconds = (performance.now() - rollPressTime) / 1000;
       const speedMultiplier = Math.max(1, Math.min(10, activeTimeSeconds * 2));
       startRoll({ dice, bonus, hidden }, speedMultiplier);
@@ -115,7 +118,13 @@ function DicePickedControls() {
           rolledDiceById[id] = diceById[id];
         }
       }
-      pushRecentRoll({ advantage, counts, bonus, diceById: rolledDiceById });
+      pushRecentRoll({
+        advantage,
+        advantageLevel,
+        counts,
+        bonus,
+        diceById: rolledDiceById,
+      });
 
       handleReset();
     }
@@ -278,7 +287,7 @@ function DicePickedControls() {
             color="white"
             variant="h6"
           >
-            {advantage === "ADVANTAGE" ? "Adv" : "Dis"}
+            {advantageLabel(advantage, advantageLevel)}
           </Typography>
         )}
       </Stack>

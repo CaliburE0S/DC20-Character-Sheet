@@ -15,7 +15,7 @@ import { RecentRoll, useDiceHistoryStore } from "./history";
 import { DicePreview } from "../previews/DicePreview";
 import { useTheme } from "@mui/material/styles";
 import Typography from "@mui/material/Typography";
-import { getDiceToRoll, useDiceControlsStore } from "./store";
+import { advantageLabel, getDiceToRoll, useDiceControlsStore } from "./store";
 
 export function DiceHistory() {
   const startRoll = useDiceRollStore((state) => state.startRoll);
@@ -28,7 +28,12 @@ export function DiceHistory() {
   );
 
   function handleRoll(roll: RecentRoll) {
-    const dice = getDiceToRoll(roll.counts, roll.advantage, roll.diceById);
+    const dice = getDiceToRoll(
+      roll.counts,
+      roll.advantage,
+      roll.diceById,
+      roll.advantageLevel
+    );
     startRoll({ dice, bonus: roll.bonus, hidden });
     resetDiceCounts();
     setBonus(0);
@@ -140,7 +145,9 @@ function RecentRollChip({
             </span>
           )}
           {recentRoll.advantage !== null && (
-            <span>{recentRoll.advantage === "ADVANTAGE" ? "Adv" : "Dis"}</span>
+            <span>
+              {advantageLabel(recentRoll.advantage, recentRoll.advantageLevel)}
+            </span>
           )}
         </Stack>
       }

@@ -20,13 +20,16 @@ export function PreviewDiceRoll() {
   const counts = useDiceControlsStore((state) => state.diceCounts);
   const advantage = useDiceControlsStore((state) => state.diceAdvantage);
   const diceById = useDiceControlsStore((state) => state.diceById);
+  const advantageLevel = useDiceControlsStore(
+    (state) => state.diceAdvantageLevel
+  );
   const defaultDiceCounts = useDiceControlsStore(
     (state) => state.defaultDiceCounts
   );
 
   const diceRoll = useMemo<DiceRoll>(() => {
-    return { dice: getDiceToRoll(counts, advantage, diceById) };
-  }, [counts, advantage, diceById]);
+    return { dice: getDiceToRoll(counts, advantage, diceById, advantageLevel) };
+  }, [counts, advantage, diceById, advantageLevel]);
 
   const dice = useMemo(() => getDieFromDice(diceRoll), [diceRoll]);
 
