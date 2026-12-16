@@ -63,6 +63,7 @@ export const dc20_0_10_5: Ruleset = {
     },
     {
       group: "Defenses",
+      columns: 3,
       stats: [
         { key: "pd", label: "Precision Defense" },
         { key: "pd.heavy", label: "PD Heavy" },

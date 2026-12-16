@@ -18,7 +18,8 @@ export interface Ruleset {
   attributes: { key: string; label: string }[];
   skills: { key: string; label: string; attribute: string }[];
   /** UI layout: groups of stat keys with labels. The UI renders whatever this lists. */
-  layout: { group: string; stats: { key: string; label: string }[] }[];
+  /** `columns` fixes the number of tiles per row (e.g. a stat and its tiers). */
+  layout: { group: string; columns?: number; stats: { key: string; label: string }[] }[];
   /** Rests and which resources each one refills to max (ported, not invented). */
   rests: { key: string; label: string; refill: ("hp" | "sp" | "mp" | "grit" | "restPoints")[] }[];
   /** Attack outcome rules (ported from dc20rpg, not invented). */

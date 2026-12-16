@@ -88,7 +88,7 @@
 
     {#each mainGroups as g}
       <h2>{g.group}</h2>
-      <div class="tiles">
+      <div class="tiles" style={g.columns ? `grid-template-columns: repeat(${g.columns}, 1fr)` : undefined}>
         {#each g.stats as s}
           <StatTile label={s.label} b={sheet.breakdown[s.key]} {editable} onoverride={(v) => setOverride(s.key, v)}
             onroll={onroll && rollable(s.key) ? () => (s.key === "attack" ? attack(s.label, sheet.values[s.key], "") : roll(s.label + (s.key.startsWith("save.") ? " save" : ""), sheet.values[s.key])) : undefined} />
