@@ -2,7 +2,7 @@
   import type { CharacterStore, StoreState } from "../storage/store";
   import { decodeCharacter, type StoredRecord } from "../storage/record";
   import { download, fromExportFile, toExportFile } from "../storage/files";
-  import { ROOM_LIMIT_BYTES } from "../obr/room";
+  import { ROOM_LIMIT_BYTES, recordBytes, roomLevel } from "../obr/room";
   import { computeSheet } from "../engine";
   import { createCharacter } from "../engine/character";
   import { setSettings, type RoomSettings } from "../obr/settings";
@@ -40,7 +40,7 @@
       .map((r) => {
         try {
           const c = decodeCharacter(r.data);
-          return { r, c, v: computeSheet(c).values, bytes: JSON.stringify(r).length };
+          return { r, c, v: computeSheet(c).values, bytes: recordBytes(r) };
         } catch {
           return null;
         }
@@ -93,6 +93,13 @@
 </script>
 
 <section>
+  {#if roomLevel(data.roomBytes) !== "ok"}
+    <p class="banner" class:danger={roomLevel(data.roomBytes) === "danger"}>
+      Owlbear room storage is {pct}% full ({(data.roomBytes / 1024).toFixed(1)} of 16 kB, shared with other extensions).
+      {roomLevel(data.roomBytes) === "danger" ? "New edits may only save in browsers. Back up now and trim long notes or feature text." : "Keep an eye on long notes and feature text."}
+      See Room storage below for each sheet's size.
+    </p>
+  {/if}
   <h2>Party</h2>
   {#if party.length}
     <table>
@@ -161,7 +168,18 @@
     <summary>Room storage: {(data.roomBytes / 1024).toFixed(1)} kB of 16 kB ({pct}%)</summary>
     <div class="meter"><div class="fill" class:warn={pct >= 70} class:bad={pct >= 90} style:width="{Math.min(pct, 100)}%"></div></div>
     <p class="muted small">Shared with every extension in the room.</p>
-    {#each party as p (p.r.id)}<div class="muted small">{p.c.name}: {(p.bytes / 1024).toFixed(1)} kB</div>{/each}
+    <p class="muted small">Each sheet's share: {(data.budget / 1024).toFixed(1)} kB (room space left by other extensions, split between {Math.max(settings.partySize, party.length)} sheets).</p>
+    {#each party as p (p.r.id)}
+      <div class="small" class:muted={p.bytes <= data.budget} class:over={p.bytes > data.budget}>{p.c.name}: {(p.bytes / 1024).toFixed(1)} kB{p.bytes > data.budget ? " (over its share)" : ""}</div>
+    {/each}
+    {#each Object.keys(data.overBudget) as id}
+      <div class="small over">A recent edit to {data.records[id] ? name(data.records[id]) : "a sheet"} is too big for its share and is waiting in your browser.</div>
+    {/each}
+    <label class="opt">Sheets sharing the room
+      <input type="number" min="1" max="12" style="width: 60px" value={settings.partySize}
+        onchange={async (e) => { const n = Math.trunc(Number(e.currentTarget.value)); if (n >= 1 && n <= 12) { try { await setSettings({ ...settings, partySize: n }); } catch (err) { importMsg = String(err); } } else e.currentTarget.value = String(settings.partySize); }} />
+    </label>
+    <p class="muted small">Set this to the number of players plus you if you have a sheet. Fewer sheets means a bigger share each.</p>
   </details>
 
   <details>
@@ -194,9 +212,12 @@
   .fill { height: 100%; background: var(--good); }
   .fill.warn { background: var(--warn); }
   .fill.bad { background: var(--bad); }
+  .banner { background: color-mix(in srgb, var(--warn) 18%, transparent); border: 1px solid var(--warn); border-radius: 6px; padding: 8px; font-size: 13px; }
+  .banner.danger { background: color-mix(in srgb, var(--bad) 18%, transparent); border-color: var(--bad); }
   .line { padding: 6px 0; border-bottom: 1px solid var(--line); }
   .grow { flex: 1; }
   .small { font-size: 11px; }
   .opt { display: flex; gap: 6px; align-items: center; margin: 6px 0; font-size: 13px; }
   .opt input { width: auto; }
+  .over { color: var(--bad); }
 </style>

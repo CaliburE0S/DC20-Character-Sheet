@@ -4,6 +4,7 @@
   import { CharacterStore, type StoreState } from "../storage/store";
   import { createCharacter } from "../engine/character";
   import { decodeCharacter } from "../storage/record";
+  import { recordBytes, roomLevel } from "../obr/room";
   import { download, fromExportFile, safeFileName, toExportFile } from "../storage/files";
   import Sheet from "./Sheet.svelte";
   import GmView from "./GmView.svelte";
@@ -59,7 +60,8 @@
       // Optional features (off unless the GM switches them on).
       if (c.inOwlbear) {
         settings = await getSettings();
-        onSettingsChange((v) => (settings = v));
+        onSettingsChange((v) => { settings = v; store?.setPartySize(v.partySize); });
+        store?.setPartySize(settings.partySize);
         const handle = (l: TokenLink) => {
           if (c.me.isGM) { tab = "party"; closeViewed(); if (l.kind === "npc") viewingNpc = l.id; else viewingId = l.id; }
           else if (l.kind === "pc") { tab = "mine"; }
@@ -189,6 +191,7 @@
     saving: "Saving…",
     "local-only": "Saved in this browser",
     error: "Room save failed (browser copy kept)",
+    "over-budget": "Saved in this browser only (sheet too big for its room share)",
   };
 </script>
 
@@ -207,6 +210,15 @@
       <span class="dot {st.status}"></span>
       <span class="muted">{statusText[st.status]}</span>
       {#if st.message}<span class="warn">{st.message}</span>{/if}
+      {#if tab === "mine" && myId && st.records[myId] && st.budget > 0}
+        {@const used = recordBytes(st.records[myId])}
+        {@const frac = used / st.budget}
+        <span class="space" title="This sheet's share of Owlbear room storage. Long notes and feature text use the most.">
+          <span class="bar"><span class="fill" class:warn={frac >= 0.85} class:bad={frac > 1} style:width="{Math.min(frac, 1) * 100}%"></span></span>
+          <span class="muted small">{(used / 1024).toFixed(1)}/{(st.budget / 1024).toFixed(1)} kB</span>
+        </span>
+      {/if}
+      {#if roomLevel(st.roomBytes) === "danger"}<span class="warn">Room storage is almost full; tell your GM.</span>{/if}
     </div>
 
     {#if tab === "party" && viewingNpc}
@@ -281,7 +293,13 @@
   .status { margin: 4px 0 6px; font-size: 12px; }
   .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--good); }
   .dot.saving, .dot.local-only { background: var(--warn); }
-  .dot.error { background: var(--bad); }
+  .dot.error, .dot.over-budget { background: var(--bad); }
+  .space { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; }
+  .space .bar { width: 60px; height: 6px; border-radius: 3px; background: #171a26; border: 1px solid var(--line); overflow: hidden; display: inline-block; }
+  .space .fill { display: block; height: 100%; background: var(--good); }
+  .space .fill.warn { background: var(--warn); }
+  .space .fill.bad { background: var(--bad); }
+  .small { font-size: 11px; }
   .warn { color: var(--warn); }
   .err { color: var(--bad); }
   footer { margin-top: 16px; }

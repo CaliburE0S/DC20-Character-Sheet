@@ -2,6 +2,7 @@ import type { Character } from "../engine/character";
 import { decodeCharacter, encodeCharacter, type StoredRecord } from "./record";
 import { threeWayMerge, type MergeConflict } from "./merge";
 import * as local from "./local";
+import { DEFAULT_PARTY_SIZE, ROOM_LIMIT_BYTES, ROOM_RESERVE_BYTES, recordBytes, sheetBudget } from "./budget";
 
 /**
  * Saving model
@@ -31,7 +32,7 @@ export interface Me {
   isGM: boolean;
 }
 
-export type SaveStatus = "saved" | "saving" | "local-only" | "error";
+export type SaveStatus = "saved" | "saving" | "local-only" | "error" | "over-budget";
 
 export interface StoreState {
   /** room records, overlaid with edits not yet saved to the room */
@@ -40,12 +41,19 @@ export interface StoreState {
   status: SaveStatus;
   message: string;
   conflicts: MergeConflict[];
+  /** fair share of room space per sheet, in bytes */
+  budget: number;
+  /** sheets whose latest edit is too big for their share (kept in the browser) */
+  overBudget: Record<string, { bytes: number; budget: number }>;
 }
 
 const ROOM_DEBOUNCE_MS = 700;
+const RETRY_MS = 15000;
 
 export class CharacterStore {
-  state: StoreState = { records: {}, roomBytes: 0, status: "saved", message: "", conflicts: [] };
+  state: StoreState = { records: {}, roomBytes: 0, status: "saved", message: "", conflicts: [], budget: 0, overBudget: {} };
+  private partySize = DEFAULT_PARTY_SIZE;
+  private retryTimer: ReturnType<typeof setTimeout> | null = null;
   private listeners = new Set<(s: StoreState) => void>();
   /** latest authoritative room records */
   private room: Record<string, StoredRecord> = {};
@@ -61,7 +69,27 @@ export class CharacterStore {
     private roomId: string,
     private me: Me,
     private adapter: RoomAdapter | null,
+    /** browser storage; tests give each simulated player their own */
+    private storage?: Storage,
   ) {}
+
+  /** Browser-copy helpers bound to this store's storage */
+  private get loc(): typeof local {
+    const s = this.storage;
+    return new Proxy(local, {
+      get: (t, k) => {
+        const v = (t as Record<string | symbol, unknown>)[k];
+        return typeof v === "function" ? (...a: unknown[]) => local.withStorage(s, () => (v as (...x: unknown[]) => unknown)(...a)) : v;
+      },
+    });
+  }
+
+  /** Number of sheets the room space is shared between (GM setting). */
+  setPartySize(n: number) {
+    this.partySize = n;
+    this.emit({ budget: sheetBudget(this.state.roomBytes, this.room, n) });
+    if (this.pending.size) void this.flush();
+  }
 
   subscribe(fn: (s: StoreState) => void): () => void {
     this.listeners.add(fn);
@@ -81,9 +109,9 @@ export class CharacterStore {
   }
 
   async init(): Promise<void> {
-    const mine = local.loadMine(this.roomId);
+    const mine = this.loc.loadMine(this.roomId);
     if (!this.adapter) {
-      this.room = Object.fromEntries(Object.values(mine).map((r) => [r.id, local.stripLocal(r)]));
+      this.room = Object.fromEntries(Object.values(mine).map((r) => [r.id, this.loc.stripLocal(r)]));
       this.emit({ records: this.view(), status: "local-only", message: "Not in Owlbear: saving in this browser only." });
       return;
     }
@@ -93,7 +121,7 @@ export class CharacterStore {
     // Recover anything the room is missing or that never finished saving.
     for (const lr of Object.values(mine)) {
       const roomRec = records[lr.id];
-      const rec = local.stripLocal(lr);
+      const rec = this.loc.stripLocal(lr);
       if (!roomRec) {
         this.queue(rec, undefined);
       } else if (lr.dirty) {
@@ -102,11 +130,11 @@ export class CharacterStore {
       } else if (rec.rev > roomRec.rev) {
         this.queue(rec, roomRec);
       } else if (roomRec.rev > rec.rev || roomRec.data !== rec.data) {
-        local.saveMine(this.roomId, local.clean(roomRec));
+        this.loc.saveMine(this.roomId, this.loc.clean(roomRec));
       }
     }
-    if (this.me.isGM) local.gmBackup(this.roomId, records);
-    this.emit({ records: this.view(), roomBytes: bytes });
+    if (this.me.isGM) this.loc.gmBackup(this.roomId, records);
+    this.emit({ records: this.view(), roomBytes: bytes, budget: sheetBudget(bytes, records, this.partySize) });
     if (this.pending.size) await this.flush();
 
     this.unsub = this.adapter.onChange((recs, b) => this.onRoomChange(recs, b));
@@ -117,19 +145,30 @@ export class CharacterStore {
     for (const r of Object.values(recs)) {
       // Keep my browser backup in step with edits made on another device.
       if (r.ownerId === this.me.id && !this.pending.has(r.id)) {
-        const cur = local.loadMine(this.roomId)[r.id];
+        const cur = this.loc.loadMine(this.roomId)[r.id];
         if (!cur?.dirty && (!cur || cur.rev !== r.rev || cur.data !== r.data)) {
-          local.saveMine(this.roomId, local.clean(r));
+          this.loc.saveMine(this.roomId, this.loc.clean(r));
         }
       }
     }
-    if (this.me.isGM) local.gmBackup(this.roomId, recs);
-    this.emit({ records: this.view(), roomBytes: bytes });
+    if (this.me.isGM) this.loc.gmBackup(this.roomId, recs);
+    this.emit({ records: this.view(), roomBytes: bytes, budget: sheetBudget(bytes, recs, this.partySize) });
+    // Space may have freed up (another sheet shrank or was removed): retry held edits.
+    if (this.pending.size && Object.keys(this.state.overBudget).length) this.scheduleRetry(ROOM_DEBOUNCE_MS);
+  }
+
+  private scheduleRetry(ms: number) {
+    if (this.retryTimer) return;
+    this.retryTimer = setTimeout(() => {
+      this.retryTimer = null;
+      void this.flush();
+    }, ms);
   }
 
   dispose() {
     this.unsub?.();
     if (this.timer) clearTimeout(this.timer);
+    if (this.retryTimer) clearTimeout(this.retryTimer);
   }
 
   character(id: string): Character | null {
@@ -159,7 +198,7 @@ export class CharacterStore {
     this.pending.set(rec.id, rec);
     if (rec.ownerId === this.me.id) {
       const b = this.bases.get(rec.id);
-      local.saveMine(this.roomId, { ...rec, dirty: true, baseRev: b?.rev ?? 0, baseData: b?.data });
+      this.loc.saveMine(this.roomId, { ...rec, dirty: true, baseRev: b?.rev ?? 0, baseData: b?.data });
     }
   }
 
@@ -182,7 +221,7 @@ export class CharacterStore {
       this.room[c.id] = rec;
       this.pending.clear();
       this.bases.clear();
-      local.saveMine(this.roomId, local.clean(rec));
+      this.loc.saveMine(this.roomId, this.loc.clean(rec));
       return;
     }
     if (this.timer) clearTimeout(this.timer);
@@ -202,7 +241,7 @@ export class CharacterStore {
     const bases = new Map(batch.map((r) => [r.id, this.bases.get(r.id)]));
     try {
       // Re-read so we merge against what is really in the room right now.
-      const { records: current } = await this.adapter.read();
+      const { records: current, bytes: currentBytes } = await this.adapter.read();
       const conflicts: MergeConflict[] = [];
       const out = batch.map((ours) => {
         const theirs = current[ours.id];
@@ -225,28 +264,53 @@ export class CharacterStore {
           data: encodeCharacter(merged.value as Character),
         };
       });
-      await this.adapter.write(out);
-      for (const r of out) {
+      // Room budget: hold back edits that would push a sheet past its share
+      // (or the room past its limit). They stay in the browser until trimmed.
+      const projected = { ...current };
+      for (const r of out) projected[r.id] = r;
+      const budget = sheetBudget(currentBytes, projected, this.partySize);
+      const overBudget: StoreState["overBudget"] = {};
+      let total = currentBytes;
+      const toWrite = out.filter((r) => {
+        const size = recordBytes(r);
+        const before = current[r.id] ? recordBytes(current[r.id]) : 0;
+        const grows = size > before;
+        if (grows && (size > budget || total + size - before > ROOM_LIMIT_BYTES - ROOM_RESERVE_BYTES)) {
+          overBudget[r.id] = { bytes: size, budget };
+          return false;
+        }
+        total += size - before;
+        return true;
+      });
+      const out2 = toWrite;
+      if (out2.length) await this.adapter.write(out2);
+      for (const r of out2) {
         // Only clear if no newer edit arrived while we were writing.
         if (this.pending.get(r.id) === batch.find((b) => b.id === r.id)) {
           this.pending.delete(r.id);
           this.bases.delete(r.id);
-          if (r.ownerId === this.me.id) local.saveMine(this.roomId, local.clean(r));
+          if (r.ownerId === this.me.id) this.loc.saveMine(this.roomId, this.loc.clean(r));
         } else {
           this.bases.set(r.id, r);
         }
         this.room[r.id] = r;
       }
-      if (conflicts.length) local.logConflicts(this.roomId, conflicts);
+      if (conflicts.length) this.loc.logConflicts(this.roomId, conflicts);
+      const held = Object.keys(overBudget).length > 0;
       this.emit({
         records: this.view(),
-        status: this.pending.size ? "saving" : "saved",
-        message: conflicts.length
-          ? `Merged with someone else's edit; ${conflicts.length} field(s) overlapped and your version was kept.`
-          : "",
+        status: held ? "over-budget" : this.pending.size ? "saving" : "saved",
+        message: held
+          ? "This sheet is over its share of Owlbear room space. It is saved in this browser; shorten notes or feature text to save it to the room."
+          : conflicts.length
+            ? `Merged with someone else's edit; ${conflicts.length} field(s) overlapped and your version was kept.`
+            : "",
         conflicts,
+        budget,
+        overBudget,
       });
     } catch (e) {
+      this.scheduleRetry(RETRY_MS);
       this.emit({
         status: "error",
         message:
@@ -258,7 +322,7 @@ export class CharacterStore {
 
   async remove(id: string): Promise<void> {
     if (!this.canEdit(id)) return;
-    local.removeMine(this.roomId, id);
+    this.loc.removeMine(this.roomId, id);
     this.pending.delete(id);
     this.bases.delete(id);
     delete this.room[id];
@@ -288,22 +352,22 @@ export class CharacterStore {
   }
 
   gmLatest() {
-    return local.loadGmLatest(this.roomId);
+    return this.loc.loadGmLatest(this.roomId);
   }
   gmSnapshots() {
-    return local.loadGmSnapshots(this.roomId);
+    return this.loc.loadGmSnapshots(this.roomId);
   }
 
   /** Saved versions of one character from the GM's backups, newest first. */
   history(id: string): StoredRecord[] {
     const seen = new Map<string, StoredRecord>();
     const add = (r?: StoredRecord) => { if (r) seen.set(`${r.rev}:${r.updatedAt}`, r); };
-    for (const s of local.loadGmSnapshots(this.roomId)) add(s.records[id]);
-    add(local.loadGmLatest(this.roomId)[id]);
+    for (const s of this.loc.loadGmSnapshots(this.roomId)) add(s.records[id]);
+    add(this.loc.loadGmLatest(this.roomId)[id]);
     return [...seen.values()].sort((a, b) => b.rev - a.rev || b.updatedAt - a.updatedAt);
   }
 
   conflictLog() {
-    return local.loadConflicts(this.roomId);
+    return this.loc.loadConflicts(this.roomId);
   }
 }

@@ -5,9 +5,22 @@ import { isRecord, newer, type StoredRecord } from "./record";
 const NS = "dc20sheet";
 const MAX_SNAPSHOTS = 30;
 
+let backend: Storage | undefined;
+/** Run `fn` with a specific browser storage (tests simulate several browsers). */
+export function withStorage<T>(s: Storage | undefined, fn: () => T): T {
+  const prev = backend;
+  backend = s ?? prev;
+  try {
+    return fn();
+  } finally {
+    backend = prev;
+  }
+}
+const ls = () => backend ?? localStorage;
+
 function read<T>(key: string, fallback: T): T {
   try {
-    const raw = localStorage.getItem(key);
+    const raw = ls().getItem(key);
     return raw ? (JSON.parse(raw) as T) : fallback;
   } catch {
     return fallback;
@@ -16,7 +29,7 @@ function read<T>(key: string, fallback: T): T {
 
 function write(key: string, value: unknown): boolean {
   try {
-    localStorage.setItem(key, JSON.stringify(value));
+    ls().setItem(key, JSON.stringify(value));
     return true;
   } catch {
     return false;

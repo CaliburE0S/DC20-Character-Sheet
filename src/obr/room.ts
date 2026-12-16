@@ -1,9 +1,17 @@
 import OBR from "@owlbear-rodeo/sdk";
 import { isRecord, type StoredRecord } from "../storage/record";
+import { CHAR_PREFIX, ROOM_LIMIT_BYTES } from "../storage/budget";
+export { ROOM_LIMIT_BYTES, recordBytes } from "../storage/budget";
 
 export const EXT_ID = "io.github.calibure0s.dc20";
-const CHAR_PREFIX = `${EXT_ID}/c/`;
-export const ROOM_LIMIT_BYTES = 16 * 1024;
+/** Room fill levels: warn early, since other extensions share the space. */
+export const ROOM_WARN = 0.7;
+export const ROOM_DANGER = 0.88;
+export function roomLevel(bytes: number): "ok" | "warn" | "danger" {
+  const f = bytes / ROOM_LIMIT_BYTES;
+  return f >= ROOM_DANGER ? "danger" : f >= ROOM_WARN ? "warn" : "ok";
+}
+
 
 type Meta = Record<string, unknown>;
 
