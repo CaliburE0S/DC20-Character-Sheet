@@ -150,6 +150,7 @@ export function SelfTray({
               noWrap
             >
               {name}
+              {roll?.label && <span> · {roll.label}</span>}
               {roll?.hidden && <span> (hidden)</span>}
               {finalValue !== null && <span> | {finalValue}</span>}
             </Typography>

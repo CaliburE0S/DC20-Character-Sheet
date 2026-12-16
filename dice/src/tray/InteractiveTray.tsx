@@ -17,10 +17,15 @@ import { useDebugStore } from "../debug/store";
 import { TraySuspense } from "./TraySuspense";
 import { PreviewDiceRoll } from "../dice/PreviewDiceRoll";
 import { FairnessTester } from "../tests/FairnessTester";
+import { TrayLabel } from "./TrayLabel";
+import { useDiceRollStore } from "../dice/store";
+import { useDiceControlsStore } from "../controls/store";
 
 /** Dice tray that controls the dice roll store */
 export function InteractiveTray() {
   const allowOrbit = useDebugStore((state) => state.allowOrbit);
+  const rollLabel = useDiceRollStore((state) => state.roll?.label);
+  const preparedLabel = useDiceControlsStore((state) => state.diceLabel);
 
   return (
     <Box
@@ -64,6 +69,7 @@ export function InteractiveTray() {
           </AudioListenerProvider>
         </Canvas>
       </TraySuspense>
+      <TrayLabel label={preparedLabel ?? rollLabel} />
       <DiceRollControls />
       <FairnessTester />
     </Box>

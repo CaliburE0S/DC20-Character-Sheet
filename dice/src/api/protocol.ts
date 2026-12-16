@@ -54,6 +54,8 @@ export type ApiMessage =
       /** 1 to 3: roll that many extra dice and keep the best (or worst) */
       advantageLevel?: number;
       hidden?: boolean;
+      /** What the roll is for, shown in the tray and the roll log */
+      label?: string;
     }
   /** Reply to `prepare` from the background page or the open Dice window */
   | { type: "prepared"; id: string };

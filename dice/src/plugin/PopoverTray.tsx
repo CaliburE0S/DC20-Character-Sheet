@@ -111,6 +111,7 @@ export function PopoverTray({
               noWrap
             >
               {player?.name}
+              {diceRoll?.label && <span> · {diceRoll.label}</span>}
               {finishedRolling && <span> | {finalValue}</span>}
             </Typography>
           </Paper>

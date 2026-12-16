@@ -123,10 +123,11 @@ export async function prepare(
   advantage: "ADVANTAGE" | "DISADVANTAGE" | null,
   advantageLevel = 1,
   hidden = false,
+  label = "",
 ): Promise<string | null> {
   // Answered by the Dice background page, which opens the Dice window if needed
   const id = crypto.randomUUID();
-  const ok = await request({ type: "prepare", counts, bonus, advantage, advantageLevel: Math.min(Math.max(advantageLevel, 1), 3), hidden }, 1500, id);
+  const ok = await request({ type: "prepare", counts, bonus, advantage, advantageLevel: Math.min(Math.max(advantageLevel, 1), 3), hidden, label: label.slice(0, 60) }, 1500, id);
   return ok ? id : null;
 }
 

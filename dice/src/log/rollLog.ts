@@ -13,6 +13,8 @@ export interface LogEntry {
   key: string;
   name: string;
   color: string;
+  /** What the roll was for, e.g. "Initiative" */
+  label?: string;
   /** e.g. "d20 Adv ×2 (4, 17, 9) +5" */
   text: string;
   total: number;
@@ -84,6 +86,7 @@ export function entryFor(
     key: dice[0].id,
     name,
     color,
+    ...(roll.label ? { label: roll.label } : {}),
     text: describeRoll(roll, finished),
     total: getCombinedDiceValue(roll, finished) ?? 0,
     at: Date.now(),

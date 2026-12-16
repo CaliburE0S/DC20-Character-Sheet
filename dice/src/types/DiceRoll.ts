@@ -6,4 +6,6 @@ import { Dice } from "./Dice";
  */
 export interface DiceRoll extends Dice {
   hidden?: boolean;
+  /** What the roll is for, e.g. "Initiative" (set by the DC20 sheet) */
+  label?: string;
 }

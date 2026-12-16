@@ -27,6 +27,8 @@ interface DiceControlsState {
   diceAdvantage: Advantage;
   diceAdvantageLevel: number;
   diceHidden: boolean;
+  /** Name of the prepared roll, e.g. "Initiative" */
+  diceLabel: string | null;
   diceRollPressTime: number | null;
   fairnessTesterOpen: boolean;
   changeDiceSet: (diceSet: DiceSet) => void;
@@ -38,6 +40,7 @@ interface DiceControlsState {
   setDiceAdvantageLevel: (level: number) => void;
   setDiceBonus: (bonus: number) => void;
   toggleDiceHidden: () => void;
+  setDiceLabel: (label: string | null) => void;
   setDiceRollPressTime: (time: number | null) => void;
   toggleFairnessTester: () => void;
 }
@@ -56,6 +59,7 @@ export const useDiceControlsStore = create<DiceControlsState>()(
     diceAdvantage: null,
     diceAdvantageLevel: 1,
     diceHidden: false,
+    diceLabel: null,
     diceRollPressTime: null,
     fairnessTesterOpen: false,
     changeDiceSet(diceSet) {
@@ -122,6 +126,11 @@ export const useDiceControlsStore = create<DiceControlsState>()(
           1,
           Math.min(MAX_ADVANTAGE_LEVEL, Math.round(level) || 1)
         );
+      });
+    },
+    setDiceLabel(label) {
+      set((state) => {
+        state.diceLabel = label;
       });
     },
     toggleDiceHidden() {

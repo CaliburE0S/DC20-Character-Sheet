@@ -98,6 +98,8 @@ function DicePickedControls() {
   const advantageLevel = useDiceControlsStore(
     (state) => state.diceAdvantageLevel
   );
+  const label = useDiceControlsStore((state) => state.diceLabel);
+  const setLabel = useDiceControlsStore((state) => state.setDiceLabel);
 
   const resetDiceCounts = useDiceControlsStore(
     (state) => state.resetDiceCounts
@@ -110,7 +112,10 @@ function DicePickedControls() {
       const dice = getDiceToRoll(counts, advantage, diceById, advantageLevel);
       const activeTimeSeconds = (performance.now() - rollPressTime) / 1000;
       const speedMultiplier = Math.max(1, Math.min(10, activeTimeSeconds * 2));
-      startRoll({ dice, bonus, hidden }, speedMultiplier);
+      startRoll(
+        { dice, bonus, hidden, ...(label ? { label } : {}) },
+        speedMultiplier
+      );
 
       const rolledDiceById: Record<string, Die> = {};
       for (const id of Object.keys(counts)) {
@@ -135,6 +140,7 @@ function DicePickedControls() {
     resetDiceCounts();
     setBonus(0);
     setAdvantage(null);
+    setLabel(null);
   }
 
   const rollPressTime = useDiceControlsStore(

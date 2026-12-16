@@ -68,7 +68,16 @@ export function RollLog() {
               />
               <Box component="div" flexGrow={1} minWidth={0}>
                 <Typography variant="body2" noWrap>
-                  {entry.name}{" "}
+                  {entry.label ? (
+                    <>
+                      <b>{entry.label}</b>
+                      <Typography component="span" variant="body2" color="text.secondary">
+                        {" "}· {entry.name}{" "}
+                      </Typography>
+                    </>
+                  ) : (
+                    <>{entry.name} </>
+                  )}
                   <Typography component="span" variant="caption" color="text.secondary">
                     {new Date(entry.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}
                   </Typography>

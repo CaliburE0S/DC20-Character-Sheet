@@ -157,7 +157,7 @@
       counts = countDice(req);
       bonus = req.bonus ?? 0;
     }
-    const id = await prepareDice(counts, bonus, advantage, advantageLevel, hiddenRoll);
+    const id = await prepareDice(counts, bonus, advantage, advantageLevel, hiddenRoll, label);
     currentRollId = id;
     if (!id) {
       lastRoll = { label, text: `Roll ${manual} (couldn't reach the DC20 Dice extension, is it added to this room?)`, ok: false };

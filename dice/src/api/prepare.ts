@@ -24,6 +24,7 @@ function applyPrepare(m: PrepareMessage) {
     if (count) controls.changeDieCount(die.id, count);
   }
   controls.setDiceBonus(m.bonus ?? 0);
+  controls.setDiceLabel(m.label?.trim() || null);
   controls.setDiceAdvantage(m.advantage ?? null);
   controls.setDiceAdvantageLevel(m.advantage ? m.advantageLevel ?? 1 : 1);
   if (m.hidden !== undefined && Boolean(m.hidden) !== controls.diceHidden) {
