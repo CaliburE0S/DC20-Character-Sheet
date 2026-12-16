@@ -1,0 +1,15 @@
+{
+  "name": "DC20 Character Sheet",
+  "version": "0.1.0",
+  "manifest_version": 1,
+  "author": "CaliburE0S",
+  "description": "DC20 Beta 0.10.5 character sheets that save inside the Owlbear room.",
+  "icon": "/DC20-Character-Sheet/icon.svg",
+  "action": {
+    "title": "DC20 Sheet",
+    "icon": "/DC20-Character-Sheet/icon.svg",
+    "popover": "/DC20-Character-Sheet/",
+    "height": 760,
+    "width": 520
+  }
+}
