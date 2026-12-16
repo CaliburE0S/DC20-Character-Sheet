@@ -282,6 +282,13 @@
       </footer>
     {:else if shownId}
       <p class="warn">This sheet was saved by a newer version of the extension. Reload the extension in Owlbear to open it. Nothing has been changed.</p>
+    {:else if tab === "mine"}
+      <!-- No character of mine in this room (e.g. it was deleted): offer a fresh one. -->
+      <div class="empty">
+        <p>You don't have a character in this room.</p>
+        <button class="primary" onclick={() => store!.save({ ...createCharacter("pc"), name: ctx!.me.isGM ? "GM character" : ctx!.me.name })}>Create my character</button>
+        {#if ctx.me.isGM}<p class="muted small">To bring a deleted sheet back instead, look under Party > "In your backup but not in the room".</p>{/if}
+      </div>
     {:else}
       <p class="muted">Loading sheet…</p>
     {/if}
@@ -311,4 +318,5 @@
   .err { color: var(--bad); }
   footer { margin-top: 16px; }
   .grow { flex: 1; }
+  .empty { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin-top: 12px; }
 </style>
