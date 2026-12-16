@@ -11,6 +11,7 @@
   import ConditionList from "./ConditionList.svelte";
   import HelpTab from "./HelpTab.svelte";
   import { switchRuleset, type Ruleset } from "../engine";
+  import { rollEffects, rollScopes } from "../engine/conditions";
 
   let { character, editable, onchange, onroll, rulesets = [] }: {
     character: Character;
@@ -51,8 +52,15 @@
   const rollable = (key: string) => /^(save\.|skill\.|attr\.)/.test(key) || ["initiative", "attack"].includes(key);
   const MASTERY = ["—", "Novice", "Adept", "Expert", "Master", "Grandmaster"];
   const sign = (n: number) => (n >= 0 ? `+${n}` : `${n}`);
-  const attack = (label: string, modifier: number, damage: string) => onroll?.({ kind: "attack", label: `${character.name}: ${label}`, modifier, damage });
-  const roll = (label: string, modifier: number) => onroll?.({ kind: "check", label: `${character.name}: ${label}`, modifier });
+  // Conditions on the character can add ADV/DisADV (preselected in Dice) and notes.
+  function conds(key: string) {
+    const e = rollEffects(character, rs, rollScopes(rs, key, sheet.values));
+    return { edge: e.edge, notes: [...(e.autoFail ? [e.autoFail] : []), ...e.reasons, ...e.ask] };
+  }
+  const attack = (label: string, modifier: number, damage: string) =>
+    onroll?.({ kind: "attack", label: `${character.name}: ${label}`, modifier, damage, ...conds("attack") });
+  const roll = (label: string, modifier: number, key: string) =>
+    onroll?.({ kind: "check", label: `${character.name}: ${label}`, modifier, ...conds(key) });
   // Rules versions offered in the header: the allowed ones, plus this sheet's own.
   const rulesChoices = $derived(rulesets.some((r) => r.id === rs.id) ? rulesets : [rs, ...rulesets]);
   let confirmRules = $state<string | null>(null);
@@ -66,7 +74,7 @@
 
 {#snippet tile(s: { key: string; label: string })}
   <StatTile label={s.label} b={sheet.breakdown[s.key]} {editable} onoverride={(v) => setOverride(s.key, v)}
-    onroll={onroll && rollable(s.key) ? () => (s.key === "attack" ? attack(s.label, sheet.values[s.key], "") : roll(s.label + (s.key.startsWith("save.") ? " save" : ""), sheet.values[s.key])) : undefined} />
+    onroll={onroll && rollable(s.key) ? () => (s.key === "attack" ? attack(s.label, sheet.values[s.key], "") : roll(s.label + (s.key.startsWith("save.") ? " save" : ""), sheet.values[s.key], s.key)) : undefined} />
 {/snippet}
 
 {#snippet groupTiles(g: Ruleset["layout"][number])}
@@ -79,7 +87,9 @@
 {/snippet}
 
 {#snippet conditionsBlock()}
-  <ConditionList conditions={character.conditions} ruleset={rs} {editable} onchange={(c) => set("conditions", c)} />
+  <ConditionList conditions={character.conditions} ruleset={rs} {editable} onchange={(c) => set("conditions", c)}
+    auto={character.conditionEffects !== false}
+    onauto={(on) => onchange({ ...character, conditionEffects: on ? undefined : false })} />
 {/snippet}
 
 {#snippet attacksBlock()}
@@ -131,7 +141,7 @@
             oninput={(e) => setAttr(a.key, e.currentTarget.value)}
             onblur={(e) => (e.currentTarget.value = String(character.attributes[a.key as AttributeKey]))} />
           {#if final !== character.attributes[a.key as AttributeKey]}<span class="final">→ {final}</span>{/if}
-          {#if onroll}<button class="die" title="Roll {a.label} check" onclick={() => roll(`${a.label} check`, check)}>🎲 {sign(check)}</button>{/if}
+          {#if onroll}<button class="die" title="Roll {a.label} check" onclick={() => roll(`${a.label} check`, check, `check.${a.key}`)}>🎲 {sign(check)}</button>{/if}
           {#if rs.savePoints}
             <label class="sp" title="Save Points on this attribute's save (up to {rs.savePoints.perAttributeMax})">Save pts
               <select value={character.savePoints[a.key] ?? 0} disabled={!editable} onchange={(e) => setSavePoints(a.key, Number(e.currentTarget.value))}>
@@ -198,7 +208,7 @@
           </select>
           {#if sheet.values[`passive.${s.key}`] !== undefined}<span class="passive" title="Passive {s.label}">{sheet.values[`passive.${s.key}`]}</span>{/if}
           {#if onroll}
-            <button class="skillval" class:ov={sheet.breakdown[`skill.${s.key}`]?.override !== undefined} title="Roll {s.label}" onclick={() => roll(s.label, val)}>{sign(val)}</button>
+            <button class="skillval" class:ov={sheet.breakdown[`skill.${s.key}`]?.override !== undefined} title="Roll {s.label}" onclick={() => roll(s.label, val, `skill.${s.key}`)}>{sign(val)}</button>
           {:else}
             <span class="skillval" class:ov={sheet.breakdown[`skill.${s.key}`]?.override !== undefined}>{sign(val)}</span>
           {/if}
@@ -221,7 +231,7 @@
               </select>
               {#if rs.skills.some((x) => sheet.values[`passive.${x.key}`] !== undefined)}<span class="passive" style="visibility: hidden">00</span>{/if}
               {#if onroll}
-                <button class="skillval" title="Roll {t.label}" onclick={() => roll(t.label, val)}>{sign(val)}</button>
+                <button class="skillval" title="Roll {t.label}" onclick={() => roll(t.label, val, `trade.${t.key}`)}>{sign(val)}</button>
               {:else}
                 <span class="skillval">{sign(val)}</span>
               {/if}

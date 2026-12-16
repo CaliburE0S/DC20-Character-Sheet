@@ -11,6 +11,8 @@
 // CharKeeper's DC20 0.10.5 implementation (formulas only, no code copied).
 
 import type { Ruleset } from "../../ruleset";
+import { CONDITIONS_0_10 } from "./conditions";
+import { cantMove, conditionParts } from "../../conditions";
 import { deriveTrades, exhaustionPart, masteryLimit, TRADES_0_10 } from "../shared";
 
 const ATTRS = [
@@ -115,17 +117,8 @@ export const dc20_0_10_5: Ruleset = {
   // refilled automatically by any rest there.
   combat: { stats: ["initiative", "attack", "saveDC", "speed"], groups: ["Defenses", "Saves"] },
   // Names and stackability from dc20rpg 0.10.7.1 (config.mjs, status-config.mjs).
-  conditions: [
-    ...[
-      "Bleeding", "Burning", "Dazed", "Disoriented", "Doomed", "Exhaustion", "Exposed", "Hindered",
-      "Impaired", "Slowed", "Stunned", "Weakened",
-    ].map((label) => ({ key: label.toLowerCase(), label, stackable: true })),
-    ...[
-      "Blinded", "Charmed", "Deafened", "Frightened", "Grappled", "Immobilized", "Incapacitated",
-      "Intimidated", "Invisible", "Paralyzed", "Petrified", "Poisoned", "Prone", "Restrained", "Surprised", "Taunted",
-      "Tethered", "Terrified", "Unconscious",
-    ].map((label) => ({ key: label.toLowerCase(), label, stackable: false })),
-  ].sort((a, b) => a.label.localeCompare(b.label)),
+  // Names, summaries and automatic effects: ./conditions.ts
+  conditions: CONDITIONS_0_10,
   // dc20rpg 0.10.7.1 target.mjs: +1 damage per 5 over the defense (Heavy 5,
   // Brutal 10, ...), Critical on a natural 20 adds +2, a natural 1 misses.
   attackRules: {
@@ -164,7 +157,7 @@ export const dc20_0_10_5: Ruleset = {
     calc.stat("initiative", attr("agi") + cm);
     calc.stat("attack", prime + cm, exh);
     calc.stat("languageCheck", Math.max(calc.get("check.int"), calc.get("check.cha")));
-    calc.stat("saveDC", 10 + prime + cm);
+    calc.stat("saveDC", 10 + prime + cm, exh);
 
     // Defenses: standard formulas, then Heavy/Brutal thresholds.
     const pd = calc.stat("pd", 8 + cm + attr("agi") + attr("int"));
@@ -177,7 +170,7 @@ export const dc20_0_10_5: Ruleset = {
     // Resources. Class/ancestry contributions are entered manually until the
     // class progression data is added with the 0.11 ruleset.
     const r = c.resources;
-    const hpMax = calc.stat("hp.max", r.hpBase + attr("mig"));
+    const hpMax = calc.stat("hp.max", r.hpBase + attr("mig"), conditionParts(c, dc20_0_10_5, "hp.max"));
     calc.stat("hp.bloodied", Math.floor(hpMax / 2));
     calc.stat("hp.wellBloodied", Math.floor(hpMax / 4));
     calc.stat("deathThreshold", -(prime + cm));
@@ -187,7 +180,11 @@ export const dc20_0_10_5: Ruleset = {
     calc.stat("grit.max", 2 + attr("cha"));
     calc.stat("restPoints.max", hpMax);
 
-    calc.stat("speed", 5);
+    // Speed: Exhaustion lowers it (actor-calculations.mjs _movement); Immobilized etc. stop you.
+    const stop = cantMove(c, dc20_0_10_5);
+    const speedParts = [...exh];
+    if (stop) speedParts.push({ label: `${stop}: can't move`, value: -5 - exh.reduce((t, p) => t + p.value, 0) });
+    calc.stat("speed", 5, speedParts);
     calc.stat("jump", Math.max(attr("agi"), 1));
 
     // Skills: attribute + 2 x mastery. Mastery cap rises every 5 levels.

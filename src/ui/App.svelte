@@ -142,15 +142,19 @@
     let advantage: "ADVANTAGE" | "DISADVANTAGE" | null = null;
     let advantageLevel = 1;
     let manual: string;
+    let notes: string[] = [];
     if (r.kind === "check" || r.kind === "attack") {
-      const n = 1 + Math.abs(edge);
-      const keep = edge > 0 ? "highest" : "lowest";
+      // ADV and DisADV cancel out; the total stays within the Dice limit (×3).
+      const total = Math.max(-3, Math.min(3, edge + (r.edge ?? 0)));
+      notes = r.notes ?? [];
+      const n = 1 + Math.abs(total);
+      const keep = total > 0 ? "highest" : "lowest";
       manual = `${n > 1 ? `${n}d20 keep ${keep}` : "d20"} ${sgn(r.modifier)}`;
       bonus = r.modifier;
       // The Dice window keeps only the best (or worst) d20 of the group
       counts = { D20: 1 };
-      advantage = edge > 0 ? "ADVANTAGE" : edge < 0 ? "DISADVANTAGE" : null;
-      advantageLevel = Math.abs(edge) || 1;
+      advantage = total > 0 ? "ADVANTAGE" : total < 0 ? "DISADVANTAGE" : null;
+      advantageLevel = Math.abs(total) || 1;
       edge = 0;
     } else {
       manual = r.formula;
@@ -162,10 +166,10 @@
     const id = await prepareDice(counts, bonus, advantage, advantageLevel, hiddenRoll, label);
     currentRollId = id;
     if (!id) {
-      lastRoll = { label, text: `Roll ${manual} (couldn't reach the DC20 Dice extension, is it added to this room?)`, ok: false };
+      lastRoll = { label, text: `Roll ${manual} (couldn't reach the DC20 Dice extension, is it added to this room?)`, ok: false, detail: notes.length ? notes : undefined };
       return;
     }
-    lastRoll = { label, text: `${manual} is set in Dice. Press Roll there.`, ok: true };
+    lastRoll = { label, text: `${manual} is set in Dice. Press Roll there.`, ok: true, detail: notes.length ? notes : undefined };
     const res = await waitForResult(id);
     if (!res || currentRollId !== id) return;
     if (r.kind === "damage") {
@@ -174,7 +178,7 @@
     }
     const natural = res.values[0];
     if (r.kind === "check") {
-      lastRoll = { label, text: String(res.total), ok: true, detail: [`d20 ${natural} ${sgn(r.modifier)}`] };
+      lastRoll = { label, text: String(res.total), ok: true, detail: [`d20 ${natural} ${sgn(r.modifier)}`, ...notes] };
       return;
     }
     const rules = getRuleset(shown?.ruleset ?? LATEST_RULESET).attackRules;
@@ -183,6 +187,7 @@
     if (out.critMiss) detail.push("Natural 1: critical miss, no damage.");
     for (const t of out.tiers) detail.push(`${t.label} (defense ${t.maxDefense} or less): ${t.damage} damage`);
     if (!out.critMiss && rules.beyondBrutalEvery) detail.push(`+1 more damage for every further ${rules.beyondBrutalEvery} over.`);
+    detail.push(...notes);
     lastRoll = { label, text: String(res.total), ok: true, detail };
   }
 

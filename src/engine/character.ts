@@ -46,6 +46,8 @@ export interface Character {
   conditions: Record<string, ActiveCondition>;
   /** Save Points assigned per attribute (rulesets that have them, e.g. 0.11). */
   savePoints: Record<string, number>;
+  /** Condition effects apply automatically unless this is false. */
+  conditionEffects?: boolean;
   /** Fields from other schema/ruleset versions are preserved, never dropped. */
   [extra: string]: unknown;
 }

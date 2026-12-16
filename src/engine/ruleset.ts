@@ -16,6 +16,32 @@ export interface AttackRules {
   beyondBrutalEvery?: number;
 }
 
+/**
+ * Where a condition's own-roll effect applies. Checks and saves by attribute
+ * (`check.mig`, `save.agi`, `check.prime`), or `attack` for attack checks.
+ */
+export type RollScope = string;
+
+/** One automatic effect of a condition (ported from dc20rpg status-config.mjs). */
+export type ConditionEffect =
+  /** add perStack x stacks to a stat (e.g. Doomed: max HP) */
+  | { stat: string; perStack: number }
+  /** ADV/DisADV on your own rolls in these scopes; X = stacks for stacking conditions */
+  | { edge: "adv" | "dis"; on: RollScope[]; when?: string }
+  /** you automatically fail rolls in these scopes */
+  | { autoFail: RollScope[]; when?: string }
+  /** your Speed is 0 */
+  | { noMove: true };
+
+export interface ConditionDef {
+  key: string;
+  label: string;
+  stackable: boolean;
+  /** one-line summary in our own words (not rulebook text) */
+  summary?: string;
+  effects?: ConditionEffect[];
+}
+
 export type ResourceKey = "hp" | "tempHp" | "sp" | "mp" | "grit" | "restPoints";
 
 /** Everything version-specific lives behind this interface. */
@@ -41,8 +67,8 @@ export interface Ruleset {
   rests: { key: string; label: string; refill: ResourceKey[] }[];
   /** Combat quick view: stats for its top row, then whole layout groups. */
   combat: { stats: string[]; groups: string[] };
-  /** Condition names (and whether they stack), for the conditions tracker. No rules text. */
-  conditions: { key: string; label: string; stackable: boolean }[];
+  /** Conditions for the tracker, with a one-line summary and their automatic effects. */
+  conditions: ConditionDef[];
   /** Attack outcome rules (ported from dc20rpg, not invented). */
   attackRules: AttackRules;
   /** Compute every derived stat. Must only call calc.stat / calc.get. */

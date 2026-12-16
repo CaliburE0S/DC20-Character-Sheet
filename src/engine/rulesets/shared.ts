@@ -13,9 +13,10 @@ export function conditionStacks(c: Character, key: string): number {
 
 /**
  * Exhaustion: in dc20rpg (0.10.7.1 and the 0.11 branch) each stack lowers
- * attribute checks, saves, skills and Prime-based checks by 1.
+ * attribute checks, saves, skills, attack/spell checks, Save DC and Speed by 1.
  */
 export function exhaustionPart(c: Character): Part[] {
+  if (c.conditionEffects === false) return [];
   const n = conditionStacks(c, "exhaustion");
   return n ? [{ label: "Exhaustion", value: -n }] : [];
 }

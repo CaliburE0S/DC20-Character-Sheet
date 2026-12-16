@@ -122,7 +122,7 @@
       <tbody>
         {#each party as p (p.r.id)}
           <tr onclick={() => onopen(p.r.id)} title="Open sheet">
-            <td><b>{p.c.name}</b><br /><span class="muted small">{p.r.ownerName || "unknown"} · {ago(p.r.updatedAt)}</span>{#if Object.keys(p.c.conditions).length}<br /><span class="cond small">{Object.entries(p.c.conditions).map(([k, c]) => (k.startsWith("custom:") ? k.slice(7) : (p.rs.conditions.find((x) => x.key === k)?.label ?? k)) + (c.stacks > 1 ? ` ${c.stacks}` : "")).join(", ")}</span>{/if}</td>
+            <td><b>{p.c.name}</b><br /><span class="muted small">{p.r.ownerName || "unknown"} · {ago(p.r.updatedAt)}</span>{#if Object.keys(p.c.conditions).length}<br /><span class="cond small" title={Object.keys(p.c.conditions).map((k) => { const d = p.rs.conditions.find((x) => x.key === k); return d?.summary ? `${d.label}: ${d.summary}` : ""; }).filter(Boolean).join("\n")}>{Object.entries(p.c.conditions).map(([k, c]) => (k.startsWith("custom:") ? k.slice(7) : (p.rs.conditions.find((x) => x.key === k)?.label ?? k)) + (c.stacks > 1 ? ` ${c.stacks}` : "")).join(", ")}</span>{/if}</td>
             <td class:low={p.c.resources.hp <= p.v["hp.bloodied"]}>{p.c.resources.hp}{p.c.resources.tempHp ? `+${p.c.resources.tempHp}` : ""}/{p.v["hp.max"]}</td>
             <td>{p.v.pd}</td>
             <td>{p.v.ad}</td>

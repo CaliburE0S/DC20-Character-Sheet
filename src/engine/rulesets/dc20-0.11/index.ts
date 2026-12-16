@@ -10,6 +10,8 @@
 // Not offered to players until the GM turns on preview rules.
 
 import type { Ruleset } from "../../ruleset";
+import { CONDITIONS_0_11 } from "./conditions";
+import { cantMove, conditionParts } from "../../conditions";
 import { deriveTrades, exhaustionPart, masteryLimit, TRADES_0_10 } from "../shared";
 
 const ATTRS = [
@@ -133,15 +135,8 @@ export const dc20_0_11: Ruleset = {
   combat: { stats: ["initiative", "attack", "saveDC", "speed"], groups: ["Defenses", "Saves"] },
   // 0.11 condition list (helpers/config.mjs DROPDOWN_DATA.conditions) plus the
   // statuses Prone, Grappled and Invisible; stackability from status-config.mjs.
-  conditions: [
-    ...["Bleeding", "Burning", "Dazed", "Doomed", "Exhaustion", "Exposed", "Hindered", "Impaired", "Slowed", "Stunned"].map(
-      (label) => ({ key: label.toLowerCase(), label, stackable: true }),
-    ),
-    ...[
-      "Blinded", "Charmed", "Deafened", "Grappled", "Immobilized", "Intimidated", "Invisible", "Poisoned", "Prone",
-      "Restrained", "Surprised", "Taunted", "Tethered", "Unconscious",
-    ].map((label) => ({ key: label.toLowerCase(), label, stackable: false })),
-  ].sort((a, b) => a.label.localeCompare(b.label)),
+  // Names, summaries and automatic effects: ./conditions.ts
+  conditions: CONDITIONS_0_11,
   // subsystems/target/target.mjs (features branch): Heavy adds Tier, Brutal
   // adds 2 x Tier, a Critical adds Tier; a natural 1 misses.
   attackRules: {
@@ -189,7 +184,7 @@ export const dc20_0_11: Ruleset = {
 
     calc.stat("initiative", attr("agi") + cm);
     calc.stat("attack", prime + cm, exh);
-    calc.stat("saveDC", 10 + prime + cm);
+    calc.stat("saveDC", 10 + prime + cm, exh);
     calc.stat("languageCheck", Math.max(calc.get("check.int"), calc.get("check.cha")));
 
     // Defenses: same standard formulas as 0.10 (config.mjs), then Heavy/Brutal thresholds.
@@ -203,7 +198,7 @@ export const dc20_0_11: Ruleset = {
     // Resources. Max HP uses migHpBonus (actor-roll.mjs): 2 x Might from level 1.
     const r = c.resources;
     const migHp = level > 0 ? 2 * attr("mig") : attr("mig");
-    const hpMax = calc.stat("hp.max", r.hpBase + migHp);
+    const hpMax = calc.stat("hp.max", r.hpBase + migHp, conditionParts(c, dc20_0_11, "hp.max"));
     calc.stat("hp.bloodied", Math.floor(hpMax / 2));
     calc.stat("hp.wellBloodied", Math.floor(hpMax / 4));
     calc.stat("deathThreshold", -(prime + cm));
@@ -212,7 +207,11 @@ export const dc20_0_11: Ruleset = {
     calc.stat("spendLimit", cm);
     calc.stat("restPoints.max", hpMax);
 
-    calc.stat("speed", 5);
+    // Speed: Exhaustion lowers it (actor-calculations.mjs _movement); Immobilized etc. stop you.
+    const stop = cantMove(c, dc20_0_11);
+    const speedParts = [...exh];
+    if (stop) speedParts.push({ label: `${stop}: can't move`, value: -5 - exh.reduce((t, p) => t + p.value, 0) });
+    calc.stat("speed", 5, speedParts);
     calc.stat("startingMovement", 2 + attr("agi"));
 
     // Skills: attribute + 2 x mastery, passive = modifier + 10.

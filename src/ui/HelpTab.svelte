@@ -10,7 +10,7 @@
     <li><b>Skills</b>, <b>Features</b> (abilities and notes), <b>Modifiers</b> (bonuses from items or effects), <b>Gear</b> (equipped armor and weapons, then your items).</li>
     <li>Click any number to see how it's worked out. You can type an override there if your GM agrees.</li>
     <li><b>Items:</b> click an empty slot, type, press Enter. A new slot appears.</li>
-    <li><b>Conditions:</b> pick from "Add condition…" or type your own. Stacking ones have − and +. Add a short note such as where it came from or how long it lasts.</li>
+    <li><b>Conditions:</b> pick from "Add condition…" or type your own. Stacking ones have − and +. Add a short note such as where it came from or how long it lasts. Each condition shows a one-line summary. Effects the sheet can handle apply by themselves: number changes (like Exhaustion), Speed 0, and ADV/DisADV preselected in Dice when you click a roll. Situational ones (like "against the source") are listed with the roll for you to judge. Untick "Apply condition effects automatically" to turn this off.</li>
     <li><b>HP:</b> type an amount, then press Damage or Heal. Temp HP is used up first.</li>
   </ul>
 

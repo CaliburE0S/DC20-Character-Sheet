@@ -44,3 +44,12 @@ mastery, highest of several attributes), mastery limit, defenses, save DC,
 attack check, death threshold, bloodied values.
 
 Tests: `tests/rules-0.11.test.ts`.
+
+## Condition effects (0.11 vs 0.10.5)
+
+Both lists live in `rulesets/<version>/conditions.ts`; effects are applied by
+`src/engine/conditions.ts`. In the 0.11 draft: Immobilized/Grappled/Restrained
+no longer give DisADV on Agility Saves, Dazed covers CHA/INT/Spell Checks,
+Stunned is only −X AP, Charmed and Taunted are broader, Unconscious no longer
+gives ADV to all attacks against you (only auto-hit crits within 1 Space),
+and Bleeding/Burning are treated with Survival.

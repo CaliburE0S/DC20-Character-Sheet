@@ -1,20 +1,36 @@
 <script lang="ts">
-  // Conditions tracker: names, stack counts and a short note. No rules are
-  // applied; the ruleset only supplies the list of names.
+  // Conditions tracker: names, stack counts, a short note and a one-line
+  // summary. The engine applies the automatic effects (see engine/conditions.ts).
   import type { ActiveCondition } from "../engine/character";
   import type { Ruleset } from "../engine";
+  import type { ConditionDef } from "../engine/ruleset";
 
-  let { conditions, ruleset, editable, onchange, compact = false }: {
+  let { conditions, ruleset, editable, onchange, compact = false, auto = true, onauto }: {
     conditions: Record<string, ActiveCondition>;
     ruleset: Ruleset;
     editable: boolean;
     onchange: (c: Record<string, ActiveCondition>) => void;
     compact?: boolean;
+    /** whether automatic effects are on for this sheet */
+    auto?: boolean;
+    onauto?: (on: boolean) => void;
   } = $props();
 
-  const info = (key: string) =>
+  const info = (key: string): ConditionDef =>
     ruleset.conditions.find((c) => c.key === key) ??
     { key, label: key.startsWith("custom:") ? key.slice(7) : key, stackable: true };
+  /** What the sheet does by itself for this condition, in a few words. */
+  function autoText(d: ConditionDef): string {
+    const out: string[] = [];
+    for (const e of d.effects ?? []) {
+      if ("noMove" in e) out.push("Speed 0");
+      else if ("stat" in e) out.push(e.stat === "hp.max" ? "max HP" : e.stat);
+      else if ("edge" in e && !e.when) out.push(`${e.edge === "adv" ? "ADV" : "DisADV"} preselected`);
+      else if ("autoFail" in e && !e.when) out.push("auto-fail noted");
+    }
+    if (d.key === "exhaustion") out.push("checks, saves, Save DC, Speed");
+    return [...new Set(out)].join(", ");
+  }
   const active = $derived(Object.entries(conditions).sort(([a], [b]) => info(a).label.localeCompare(info(b).label)));
   let custom = $state("");
 
@@ -39,7 +55,7 @@
 <div class="conds">
   {#each active as [key, c] (key)}
     {@const i = info(key)}
-    <div class="chip" class:compact>
+    <div class="chip" class:compact title={i.summary}>
       <b>{i.label}</b>
       {#if i.stackable}
         {#if editable && !compact}<button class="mini" title="One less" onclick={() => (c.stacks > 1 ? set(key, { ...c, stacks: c.stacks - 1 }) : set(key, null))}>−</button>{/if}
@@ -52,6 +68,9 @@
       {:else if c.note}<span class="muted">{c.note}</span>{/if}
       {#if editable}<button class="mini x" title="Remove {i.label}" onclick={() => set(key, null)}>×</button>{/if}
     </div>
+    {#if !compact && i.summary}
+      <p class="summary">{i.summary.replaceAll("X", i.stackable ? String(c.stacks) : "X")}{#if auto && autoText(i)} <span class="auto">Auto: {autoText(i)}</span>{/if}</p>
+    {/if}
   {:else}
     <p class="muted small">No conditions.</p>
   {/each}
@@ -59,11 +78,15 @@
     <div class="row add">
       <select value="" onchange={(e) => { add(e.currentTarget.value); e.currentTarget.value = ""; }}>
         <option value="">Add condition…</option>
-        {#each ruleset.conditions as o}<option value={o.key}>{o.label}{o.stackable ? " (stacks)" : ""}</option>{/each}
+        {#each ruleset.conditions as o}<option value={o.key} title={o.summary}>{o.label}{o.stackable ? " (stacks)" : ""}</option>{/each}
       </select>
       <input placeholder="or a custom one" bind:value={custom} onkeydown={(e) => e.key === "Enter" && addCustom()} />
       <button onclick={addCustom} disabled={!custom.trim()}>Add</button>
     </div>
+  {/if}
+  {#if !compact && onauto}
+    <label class="toggle"><input type="checkbox" checked={auto} disabled={!editable} onchange={(e) => onauto(e.currentTarget.checked)} />
+      Apply condition effects automatically (numbers, and ADV/DisADV preselected when you roll)</label>
   {/if}
 </div>
 
@@ -79,4 +102,8 @@
   .add select { flex: 1; }
   .add input { flex: 1; }
   .small { font-size: 11px; margin: 0; }
+  .summary { margin: -2px 0 2px 10px; font-size: 11px; color: var(--muted); }
+  .auto { color: var(--accent); white-space: nowrap; margin-left: 4px; }
+  .toggle { display: flex; flex-direction: row; align-items: center; justify-content: flex-start; gap: 6px; font-size: 11px; color: var(--muted); margin-top: 2px; }
+  .toggle input { width: auto; flex: none; }
 </style>
