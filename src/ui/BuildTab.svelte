@@ -90,10 +90,12 @@
   const openOptions = (talents: boolean) => [...choices.values()].filter((o) => o.count < o.max && pack.talents.includes(o.id) === talents).map((o) => `choose ${o.label}${o.max - o.count > 1 ? "s" : ""}`);
   const typedBases = $derived(cls && (character.resources.hpBase || character.resources.spBase || character.resources.mpBase));
 
-  const POINT_ROWS: { k: string; label: string; tab: "Main" | "Skills" | null }[] = [
+  const POINT_ROWS: { k: string; label: string; tab: "Main" | "Skills" | null }[] = $derived([
     { k: "attr", label: "Attributes", tab: "Main" }, { k: "skill", label: "Skills", tab: "Skills" },
-    { k: "trade", label: "Trades", tab: "Skills" }, { k: "ancestry", label: "Ancestry", tab: null },
-  ];
+    { k: "trade", label: "Trades", tab: "Skills" },
+    ...(v["points.language.max"] !== undefined ? [{ k: "language", label: "Languages", tab: "Skills" as const }] : []),
+    { k: "ancestry", label: "Ancestry", tab: null },
+  ]);
   const left = (k: string) => v[`points.${k}.left`];
   const max = (k: string) => v[`points.${k}.max`];
 

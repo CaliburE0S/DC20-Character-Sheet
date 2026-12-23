@@ -42,6 +42,14 @@ const TRADES = [
   { key: "ani", label: "Animal Handling", attributes: ["cha"] },
 ].sort((a, b) => a.label.localeCompare(b.label));
 
+// Languages (p. 19-20); everyone is Fluent in Common (p. 23).
+const LANGUAGES = [
+  ...["Common", "Common Sign", "Human", "Dwarven", "Elvish", "Gnomish", "Halfling", "Orcish"].map((l) => ({ group: "Mortal", label: l })),
+  ...["Giant", "Draconic", "Fey", "Elemental"].map((l) => ({ group: "Exotic", label: l })),
+  ...["Celestial", "Fiendish"].map((l) => ({ group: "Divine", label: l })),
+  { group: "Outer", label: "Deep Speech" },
+].map((l) => ({ ...l, key: l.label.toLowerCase().replace(/\W+/g, "-"), ...(l.label === "Common" ? { free: true } : {}) }));
+
 const MAX_MASTERY = 5; // Grandmaster
 
 // Creator (p. 186-189): 12 attribute points from -2 each; the class tables
@@ -52,6 +60,7 @@ const BUILD_RULES: BuildRules = {
   attributePoints: 12,
   skillPoints: 0,
   tradePoints: 0,
+  languagePoints: 2, // p. 23: Background grants Common Fluency and 2 Language Points
   ancestryPointsAt: { 1: 5, 5: 2 },
   talentLevels: [2, 4, 6, 8],
 };
@@ -80,6 +89,7 @@ export const dc20_0_11: Ruleset = {
   attributes: ATTRS,
   skills: SKILLS,
   trades: TRADES,
+  languages: LANGUAGES,
   resources: [
     { key: "hp", label: "HP", max: "hp.max" },
     { key: "tempHp", label: "Temp HP" },

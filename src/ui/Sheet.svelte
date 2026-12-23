@@ -250,6 +250,28 @@
         </div>
       </details>
     {/if}
+    {#if rs.languages?.length}
+      {@const known = rs.languages.filter((l) => l.free || (character.skills[`lang.${l.key}`] ?? 0) > 0)}
+      {@const left = sheet.values["points.language.left"]}
+      <details class="trades" open>
+        <summary>Languages ({known.map((l) => l.label).join(", ")}){#if left !== undefined && left !== 0}<span class="warn">&nbsp;· {left > 0 ? `${left} Language Point${left > 1 ? "s" : ""} left` : `${-left} too many`}</span>{/if}</summary>
+        <div class="skills">
+          {#each rs.languages as l}
+            <div class="skill row">
+              <span class="grow">{l.label} <span class="muted">({l.group})</span></span>
+              {#if l.free}<span class="muted small">Fluent (everyone)</span>
+              {:else}
+                <select value={character.skills[`lang.${l.key}`] ?? 0} disabled={!editable}
+                  onchange={(e) => set("skills", { ...character.skills, [`lang.${l.key}`]: Number(e.currentTarget.value) })}>
+                  <option value={0}>—</option><option value={1}>Limited (1)</option><option value={2}>Fluent (2)</option>
+                </select>
+              {/if}
+            </div>
+          {/each}
+        </div>
+        <p class="muted small">Limited: you can make a Language Check to understand or be understood. Fluent: no check needed. Each level costs 1 Language Point.</p>
+      </details>
+    {/if}
     <p class="muted small">To add a bonus to a skill, use the Modifiers tab.</p>
   {:else if tab === "Build" && rs.pack}
     <BuildTab {character} {sheet} {editable} {onchange} ongo={(t) => (tab = t)} />

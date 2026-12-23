@@ -88,7 +88,7 @@ export function deriveBudgets(c: Character, calc: Calc, rs: Ruleset, rules: Buil
   if (!c.build) return;
   const b = budgets(c, rs, rules, int);
   if (!b) return;
-  const NAMES: Record<string, string> = { attr: "Attribute", skill: "Skill", trade: "Trade", ancestry: "Ancestry", maneuvers: "Maneuver", spells: "Spell", talents: "Talent", techniques: "Technique" };
+  const NAMES: Record<string, string> = { attr: "Attribute", skill: "Skill", trade: "Trade", language: "Language", ancestry: "Ancestry", maneuvers: "Maneuver", spells: "Spell", talents: "Talent", techniques: "Technique" };
   for (const [k, v] of Object.entries(b)) {
     calc.stat(`points.${k}.max`, sum(...v.maxParts));
     calc.stat(`points.${k}.left`, sum({ label: "Available", value: v.max }, { label: "Spent", value: -v.spent }));

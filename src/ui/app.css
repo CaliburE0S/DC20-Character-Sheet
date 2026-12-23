@@ -30,3 +30,4 @@ input:disabled, textarea:disabled { opacity: 0.8; }
 h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 16px 0 8px; }
 .row { display: flex; gap: 8px; align-items: center; }
 .muted { color: var(--muted); }
+.warn { color: var(--warn); }

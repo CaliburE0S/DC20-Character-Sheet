@@ -206,3 +206,14 @@ describe("0.11 option level requirements", () => {
     expect(computeSheet(w(6)).warnings.join(" ")).not.toMatch(/requires level/);
   });
 });
+
+describe("0.11 languages", () => {
+  it("Common is free; 2 Language Points to spend", () => {
+    expect(dc20_0_11.languages!.find((l) => l.key === "common")!.free).toBe(true);
+    const c = hero({ skills: { "lang.common": 2, "lang.elvish": 2 } });
+    expect(v(c)["points.language.max"]).toBe(2);
+    expect(v(c)["points.language.left"]).toBe(0);
+    expect(v(c)["points.skill.left"]).toBe(v(hero())["points.skill.left"]);
+    expect(computeSheet(hero({ skills: { "lang.elvish": 2, "lang.draconic": 1 } })).warnings.join(" ")).toMatch(/1 more Language point/);
+  });
+});

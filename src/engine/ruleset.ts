@@ -57,6 +57,8 @@ export interface Ruleset {
   skills: { key: string; label: string; attribute: string }[];
   /** Trade skills: mastery stored in `skills` under `trade.<key>`; several attributes = use the highest. */
   trades: { key: string; label: string; attributes: string[] }[];
+  /** Languages: mastery (1 Limited, 2 Fluent) stored in `skills` under `lang.<key>`; `free` = known Fluent by everyone. */
+  languages?: { key: string; label: string; group: string; free?: boolean }[];
   /** Resource tracks shown on the sheet, in order, with the stat holding each maximum. */
   resources: { key: ResourceKey; label: string; max?: string }[];
   /** Save points: extra points players put into attribute saves (0.11). */
