@@ -38,6 +38,9 @@ export interface PackItem {
   school?: string;
   sources?: string;
   tags?: string[];
+  /** spells/maneuvers: cost and range as printed */
+  cost?: string;
+  range?: string;
   /** spells/maneuvers this item lets you learn, with their limits */
   g?: PackGrant[];
 }

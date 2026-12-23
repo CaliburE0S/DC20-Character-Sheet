@@ -7,6 +7,7 @@
   import ResourcePanel from "./ResourcePanel.svelte";
   import EquipmentList from "./EquipmentList.svelte";
   import FeatureList from "./FeatureList.svelte";
+  import CreatorItems from "./CreatorItems.svelte";
   import type { RollRequest } from "./roll";
   import ConditionList from "./ConditionList.svelte";
   import HelpTab from "./HelpTab.svelte";
@@ -60,6 +61,10 @@
   }
   const attack = (label: string, modifier: number, damage: string) =>
     onroll?.({ kind: "attack", label: `${character.name}: ${label}`, modifier, damage, ...conds("attack") });
+  // Spells and maneuvers roll the Spell Check / Martial Check as an attack (shows Hit/Heavy/Brutal).
+  const castOrPerform = (name: string, kind: "spell" | "maneuver") =>
+    onroll ? attack(`${name} (${kind === "spell" ? "Spell" : "Martial"} Check)`, sheet.values.attack ?? 0, "") : undefined;
+  const hasPicks = $derived(!!rs.pack && !!character.build && (character.build.picks ?? []).some((id) => rs.pack!.spells.includes(id) || rs.pack!.maneuvers.includes(id)));
   const roll = (label: string, modifier: number, key: string) =>
     onroll?.({ kind: "check", label: `${character.name}: ${label}`, modifier, ...conds(key) });
   // Rules versions offered in the header: the allowed ones, plus this sheet's own.
@@ -197,6 +202,10 @@
       {#if g}{@render groupTiles(g)}{/if}
     {/each}
     {@render attacksBlock()}
+    {#if hasPicks}
+      <h2>Spells & maneuvers</h2>
+      <CreatorItems {character} {sheet} only={["maneuvers", "spells"]} onroll={onroll ? castOrPerform : undefined} />
+    {/if}
   {:else if tab === "Skills"}
     <div class="skills">
       {#each rs.skills as s}
@@ -245,6 +254,10 @@
   {:else if tab === "Build" && rs.pack}
     <BuildTab {character} {sheet} {editable} {onchange} ongo={(t) => (tab = t)} />
   {:else if tab === "Features"}
+    {#if rs.pack && character.build}
+      <CreatorItems {character} {sheet} onroll={onroll ? castOrPerform : undefined} />
+      <h2>Other features</h2>
+    {/if}
     <FeatureList features={character.features} {editable} onchange={(f) => set("features", f)} />
     <h2>Notes</h2>
     <textarea rows="5" value={character.notes} disabled={!editable} oninput={(e) => set("notes", e.currentTarget.value)}></textarea>

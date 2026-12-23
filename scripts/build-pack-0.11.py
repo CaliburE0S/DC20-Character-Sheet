@@ -456,6 +456,15 @@ for k, t, pn in tl:
 for tid, name, text, pn, group in talents:
     add(tid, name, pn, "talent", "" if tid in CHOICES else text, **({} if group == "general" else {"src": group}))
 
+def fields(lines):
+    """Cost and Range lines (short numbers-and-units values) of a spell or maneuver."""
+    out = {}
+    for _, t, _ in lines:
+        m = re.match(r"^(?:•\s*)?(Cost|Range):\s*(.{1,40})$", t)
+        if m and m.group(1).lower() not in out:
+            out[m.group(1).lower()] = m.group(2).strip()
+    return out
+
 # ---------------------------------------------------------------- maneuvers
 
 maneuvers, mtype = [], None
@@ -466,7 +475,7 @@ for i, (k, t, pn) in enumerate(ml):
     elif k == "H3" and mtype:
         nxt = [x[1] for x in ml[i + 1:i + 6]]
         if any(x.startswith("• Cost") or x.startswith("Cost:") or "Martial Enhancements" in x for x in nxt):
-            maneuvers.append(add(f"m.{slug(t)}", t, pn, "maneuver", school=mtype))
+            maneuvers.append(add(f"m.{slug(t)}", t, pn, "maneuver", school=mtype, **fields(ml[i + 1:i + 8])))
 
 # ---------------------------------------------------------------- spells
 
@@ -489,7 +498,7 @@ for i, (k, t, pn) in enumerate(sl):
         if not school and t.startswith("Summon "):
             school = "Conjuration"  # p. 68-69: Summon spells are listed under Conjuration
         if sid not in items:
-            spells.append(add(sid, t, pn, "spell", school=school, sources=src,
+            spells.append(add(sid, t, pn, "spell", school=school, sources=src, **fields(sl[i + 1:i + 10]),
                               tags=[x.strip() for x in tags.split(",") if x.strip()]))
 
 pack = {
