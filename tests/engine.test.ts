@@ -6,6 +6,7 @@ import { createCharacter, type Character } from "../src/engine/character";
 function hero(patch: Partial<Character> = {}): Character {
   return {
     ...createCharacter(),
+    ruleset: "dc20-0.10.5",
     level: 3,
     attributes: { mig: 3, agi: 1, cha: 0, int: -1 },
     resources: { ...createCharacter().resources, hpBase: 8, spBase: 2, mpBase: 0 },

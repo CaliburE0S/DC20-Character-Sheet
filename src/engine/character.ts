@@ -10,7 +10,10 @@ import { normBuild, type Build } from "./build";
 import type { Modifier } from "./calc";
 
 export { CURRENT_SCHEMA };
-export const DEFAULT_RULESET = "dc20-0.10.5";
+/** Rules for new characters. */
+export const DEFAULT_RULESET = "dc20-0.11";
+/** Saved sheets with no ruleset recorded were made under 0.10.5. */
+const LEGACY_RULESET = "dc20-0.10.5";
 
 export type AttributeKey = "mig" | "agi" | "cha" | "int";
 export const ATTRIBUTE_KEYS: AttributeKey[] = ["mig", "agi", "cha", "int"];
@@ -145,7 +148,7 @@ export function normalizeCharacter(raw: unknown): Character {
     ...base,
     ...(r as Record<string, unknown>),
     schema: CURRENT_SCHEMA,
-    ruleset: str(r.ruleset, DEFAULT_RULESET),
+    ruleset: str(r.ruleset, LEGACY_RULESET),
     id: r.id,
     name: str(r.name, base.name),
     level: num(r.level, 1),

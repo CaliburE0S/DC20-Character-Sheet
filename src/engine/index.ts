@@ -10,8 +10,8 @@ export const RULESETS: Record<string, Ruleset> = {
   [dc20_0_10_5.id]: dc20_0_10_5,
   [dc20_0_11.id]: dc20_0_11,
 };
-/** Default for new characters. Preview rulesets are never the default. */
-export const LATEST_RULESET = dc20_0_10_5.id;
+/** Newest stable rules. Preview rulesets are never the default. */
+export const LATEST_RULESET = dc20_0_11.id;
 /** Rulesets players can pick: stable ones, plus previews when the GM allows them. */
 export function selectableRulesets(allowPreview: boolean): Ruleset[] {
   return Object.values(RULESETS).filter((r) => allowPreview || !r.preview);

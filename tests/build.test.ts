@@ -15,6 +15,7 @@ const dwarf = byName(pack.ancestries, "Dwarf");
 function hero(patch: Partial<Character> = {}): Character {
   return {
     ...createCharacter(),
+    ruleset: "dc20-0.10.5",
     level: 3,
     attributes: { mig: 3, agi: 1, cha: 0, int: -1 },
     build: { class: barb.id, ancestry: human.id, traits: [], picks: [] },

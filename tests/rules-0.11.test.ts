@@ -4,7 +4,7 @@ import { createCharacter, normalizeCharacter, type Character } from "../src/engi
 import { adjustResource, applyRest } from "../src/engine/resources";
 import { dc20_0_11 } from "../src/engine/rulesets/dc20-0.11";
 
-// Worked examples for the 0.11 DRAFT ruleset (dc20rpg features branch bb5ca52).
+// Worked examples for the DC20 Beta 0.11 ruleset (rulebook page numbers in the ruleset).
 function hero(patch: Partial<Character> = {}): Character {
   return {
     ...createCharacter(),
@@ -16,18 +16,42 @@ function hero(patch: Partial<Character> = {}): Character {
   };
 }
 
-describe("dc20-0.11 draft", () => {
-  it("is a preview and never the default", () => {
-    expect(dc20_0_11.preview).toBe(true);
-    expect(LATEST_RULESET).toBe("dc20-0.10.5");
-    expect(createCharacter().ruleset).toBe("dc20-0.10.5");
-    expect(selectableRulesets(false).map((r) => r.id)).toEqual(["dc20-0.10.5"]);
-    expect(selectableRulesets(true).map((r) => r.id)).toContain("dc20-0.11");
+describe("dc20-0.11", () => {
+  it("is the default for new characters; old saves without a ruleset stay on 0.10.5", () => {
+    expect(dc20_0_11.preview).toBeFalsy();
+    expect(LATEST_RULESET).toBe("dc20-0.11");
+    expect(createCharacter().ruleset).toBe("dc20-0.11");
+    expect(selectableRulesets(false).map((r) => r.id)).toEqual(["dc20-0.10.5", "dc20-0.11"]);
+    const { ruleset: _drop, ...legacy } = createCharacter();
+    expect(normalizeCharacter(JSON.parse(JSON.stringify(legacy))).ruleset).toBe("dc20-0.10.5");
   });
 
-  it("max HP adds 2 x Might from level 1, Might at level 0", () => {
-    expect(computeSheet(hero()).values["hp.max"]).toBe(14);
+  it("max HP is class HP + Might (p. 35)", () => {
+    expect(computeSheet(hero()).values["hp.max"]).toBe(11);
     expect(computeSheet(hero({ level: 0 })).values["hp.max"]).toBe(11);
+  });
+
+  it("no Physical/Mental saves, no Initiative; Jump and spend limit are there", () => {
+    const v = computeSheet(hero()).values;
+    expect(v["save.physical"]).toBeUndefined();
+    expect(v["save.mental"]).toBeUndefined();
+    expect(v.initiative).toBeUndefined();
+    expect(v.jump).toBe(1);
+    expect(computeSheet(hero({ attributes: { mig: 0, agi: 3, cha: 0, int: 0 } })).values.jump).toBe(3);
+    expect(v.spendLimit).toBe(2);
+    expect(dc20_0_11.layout.flatMap((g) => g.stats.map((s) => s.key))).not.toContain("initiative");
+  });
+
+  it("warns above the Attribute Limit (3 + level ÷ 5)", () => {
+    expect(computeSheet(hero({ attributes: { mig: 4, agi: 0, cha: 0, int: 0 } })).warnings.join()).toMatch(/Attribute Limit of \+3/);
+    expect(computeSheet(hero({ level: 5, attributes: { mig: 4, agi: 0, cha: 0, int: 0 } })).warnings.join()).not.toMatch(/Attribute Limit/);
+  });
+
+  it("the official condition list (Exhausted keeps its key)", () => {
+    const keys = dc20_0_11.conditions.map((c) => c.key);
+    for (const k of ["frightened", "incapacitated", "paralyzed", "petrified", "terrified", "weakened", "disoriented", "poisoned"]) expect(keys).not.toContain(k);
+    expect(dc20_0_11.conditions.find((c) => c.key === "exhaustion")?.label).toBe("Exhausted");
+    expect(keys).toEqual(expect.arrayContaining(["prone", "grappled", "invisible", "tethered", "surprised"]));
   });
 
   it("tier from level", () => {
@@ -87,6 +111,7 @@ describe("dc20-0.11 draft", () => {
 describe("switching rules versions", () => {
   const old = (): Character => ({
     ...createCharacter(),
+    ruleset: "dc20-0.10.5",
     level: 3,
     skills: { ani: 2, med: 1, tri: 1, awa: 1 },
     resources: { ...createCharacter().resources, grit: 2 },
