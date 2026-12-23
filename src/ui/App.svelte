@@ -61,7 +61,7 @@
       }
       // Optional features (off unless the GM switches them on).
       if (c.inOwlbear) {
-        setInOwlbear(true);
+        setInOwlbear(true, c.me.isGM);
         listenForBooks(false);
         settings = await getSettings();
         onSettingsChange((v) => { settings = v; store?.setPartySize(v.partySize); });

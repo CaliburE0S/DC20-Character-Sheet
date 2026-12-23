@@ -61,11 +61,16 @@ export async function getBook(book: string): Promise<RulesBook | null> {
  */
 export const SITE_FILE = "rules/rules-text.json";
 let siteTried: Promise<RulesBook | null> | null = null;
+let siteAt = 0;
 function fromSite(book: string): Promise<RulesBook | null> {
-  siteTried ??= fetch(new URL(SITE_FILE, document.baseURI).href, { cache: "no-cache" })
-    .then((r) => (r.ok ? r.text() : null))
-    .then((t) => (t ? parseBookFile(t) : null))
-    .catch(() => null);
+  // A miss is tried again after 30 s (the file may have just been added).
+  if (!siteTried || Date.now() - siteAt > 30_000) {
+    siteAt = Date.now();
+    siteTried = fetch(new URL(SITE_FILE, document.baseURI).href, { cache: "no-cache" })
+      .then((r) => (r.ok ? r.text() : null))
+      .then((t) => (t ? parseBookFile(t) : null))
+      .catch(() => null);
+  }
   return siteTried.then((b) => {
     if (!b || b.book !== book) return null;
     memory.set(book, b);

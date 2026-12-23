@@ -5,7 +5,7 @@
   import type { Pack } from "../engine/build";
   import { rulesText, sanitize } from "./rulesText";
   import { getBook, onBookChange, requestBook } from "../obr/rulesBook";
-  import { inOwlbear } from "./bookState.svelte";
+  import { amGM, inOwlbear } from "./bookState.svelte";
   let { pack, id, label }: { pack: Pack; id: string; label?: string } = $props();
   let open = $state(false);
   let text = $state<string | null>(null);
@@ -24,7 +24,7 @@
   async function load() {
     if (!book) return rulesText(pack, id).then((t) => (text = t || "<p>(No text in the source.)</p>"), (e) => (err = String(e?.message ?? e)));
     if (await fromBook()) return;
-    if (inOwlbear()) { waiting = true; void requestBook(book).catch(() => {}); }
+    if (inOwlbear() && !amGM()) { waiting = true; void requestBook(book).catch(() => {}); }
     else err = "nobook";
   }
   function toggle() {
@@ -47,7 +47,7 @@
 <button class="link name" onclick={toggle} title="Show rules text">{label ?? pack.items[id]?.n ?? id} <span class="caret">{open ? "▾" : "▸"}</span></button>{#if book && page}<span class="page" title={book}>p. {page}</span>{/if}
 {#if open}
   <div class="text">
-    {#if err === "nobook"}<p class="muted">The rules text isn't loaded in this browser yet. Read it on page {page} of the {book}{inOwlbear() ? ", or ask your GM to load the rules text file (Party tab) while you're both in the room" : ""}.</p>
+    {#if err === "nobook"}<p class="muted">The rules text isn't loaded in this browser yet. Read it on page {page} of the {book}{amGM() ? ", or load the rules text file in Party › Rules text" : inOwlbear() ? ", or ask your GM to load the rules text file (Party tab) while you're both in the room" : ""}.</p>
     {:else if err}<p class="muted">Couldn't load the text ({err}). Check your connection; it comes from the dc20rpg GitHub repository.</p>
     {:else if text === null}<p class="muted">{waiting ? "Getting the text from your GM…" : "Loading…"}</p>
     {:else}{@html text}{/if}

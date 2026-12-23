@@ -1,4 +1,6 @@
-// Whether this page runs inside Owlbear (set once by App on start).
+// Whether this page runs inside Owlbear, and as the GM (set once by App on start).
 let inside = false;
-export const setInOwlbear = (v: boolean) => { inside = v; };
+let gm = false;
+export const setInOwlbear = (v: boolean, isGM = false) => { inside = v; gm = isGM; };
 export const inOwlbear = () => inside;
+export const amGM = () => gm;
