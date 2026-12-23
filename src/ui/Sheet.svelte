@@ -234,6 +234,16 @@
       {#if g}{@render groupTiles(g)}{/if}
     {/each}
     {@render attacksBlock()}
+    {#if rs.pack?.actions}
+      <details class="trades turn">
+        <summary>Your turn: what you can do</summary>
+        {#each rs.pack.actions as g (g.group)}
+          <div class="agroup"><span class="muted small">{g.group}:</span>
+            {#each g.items as id, i (id)}{i ? " · " : ""}<RulesText pack={rs.pack} {id} />{/each}</div>
+        {/each}
+        <p class="muted small">Click an action to read how it works.</p>
+      </details>
+    {/if}
     {#if hasPicks}
       <h2>Spells & maneuvers</h2>
       <CreatorItems {character} {sheet} only={["maneuvers", "spells"]} onroll={onroll ? castOrPerform : undefined} />
@@ -381,6 +391,7 @@
   .ready { border-radius: 8px; padding: 6px 10px; margin: 8px 0; font-size: 12px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
   .ready.todo { border: 1px solid var(--warn); }
   .ready.ok { border: 1px solid var(--ok, #4caf50); }
+  .agroup { font-size: 12px; margin: 3px 0; line-height: 1.6; }
   .starthere { border: 1px solid var(--accent); border-radius: 8px; padding: 8px 10px; margin: 8px 0; font-size: 12px; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
   .start { border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; margin: 8px 0; font-size: 12px; }
   .trades { margin-top: 12px; }

@@ -77,6 +77,8 @@ export interface Pack {
   maneuvers: string[];
   techniques: string[];
   spells: string[];
+  /** combat actions by group, for a quick reference */
+  actions?: { group: string; items: string[] }[];
   items: Record<string, PackItem>;
 }
 

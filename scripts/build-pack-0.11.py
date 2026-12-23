@@ -655,6 +655,28 @@ for name, tpage, fpage, *_ in CLASSES:
     else:
         raise SystemExit(f"no Starting Equipment for {name}")
 
+# Actions in combat (p. 42-49), for the Combat tab's quick reference.
+ACTIONS = [
+    ("Your turn", [("Action Points", 42), ("Minor Action", 44)]),
+    ("Offensive", [("Attack", 44), ("Disarm", 44), ("Grapple", 44), ("Shove", 45)]),
+    ("Defensive", [("Disengage", 45), ("Dodge", 45), ("Sneak", 45)]),
+    ("Utility", [("Move", 45), ("Help", 45), ("Spell", 45), ("Maneuver", 45), ("Sustain Action", 45)]),
+    ("Skill based", [("Analyze Creature", 46), ("Combat Insight", 46), ("Conceal Object", 46), ("Intimidate", 46), ("Investigate", 46), ("Extend Jump", 46), ("Search", 47), ("Taunt", 47)]),
+    ("Reactions", [("Opportunity Attack", 48), ("Combo Action", 48), ("Spell Duel", 49)]),
+]
+actions = []
+for group, lst in ACTIONS:
+    ids = []
+    for name, pn in lst:
+        aid = f"act.{slug(name)}"
+        items[aid] = {"n": name, "p": pn, "t": "action"}
+        b = block(name, pn, lambda k, x: k in ("H1", "H2", "H3"))
+        if not b:
+            raise SystemExit(f"no text for action {name} p. {pn}")
+        option_text[aid] = to_html(b)
+        ids.append(aid)
+    actions.append({"group": group, "items": ids})
+
 # Class introductions (the text above each class table).
 for name, tpage, *_ in CLASSES:
     intro = []
@@ -683,6 +705,7 @@ pack = {
     "talents": [t[0] for t in talents],
     "maneuvers": maneuvers,
     "techniques": [],
+    "actions": actions,
     "spells": spells,
     "items": items,
 }
@@ -694,7 +717,7 @@ if TEXT_OUT:
     texts, missing = {}, []
     for id_, it in items.items():
         t = it["t"]
-        if t in ("class-entry", "ancestry", "path", "option", "start") or id_.startswith(("sub.paragon", "sf.paragon")):
+        if t in ("class-entry", "ancestry", "path", "option", "start", "action") or id_.startswith(("sub.paragon", "sf.paragon")):
             continue
         if t == "trait":
             stop = lambda k, x: k.startswith("H") or (k == "B" and re.match(r"^\(-?\d+\) [^:]+:", x))
