@@ -8,6 +8,8 @@
   import { setSettings, type RoomSettings } from "../obr/settings";
   import { loadNpcs, saveNpc } from "../storage/npcs";
   import type { Me } from "../storage/store";
+  import { getBook, loadBookFile, onBookChange, removeBook, sendBook } from "../obr/rulesBook";
+  import { dc20_0_11 } from "../engine/rulesets/dc20-0.11";
 
   let { store, data, onopen, roomId, me, settings, npcTick, onopennpc, onnpcchange }: {
     store: CharacterStore;
@@ -33,6 +35,21 @@
   }
 
   // Switch every party sheet to one rules version (reversible: nothing is deleted).
+  // Rules text file (made from the GM's rulebook; kept in this browser, shared to players over Owlbear).
+  const BOOK = dc20_0_11.pack!.source.book!;
+  let bookCount = $state<number | null>(null);
+  let bookMsg = $state("");
+  const refreshBook = () => getBook(BOOK).then((b) => (bookCount = b ? Object.keys(b.text).length : 0));
+  $effect(() => { void refreshBook(); return onBookChange(() => void refreshBook()); });
+  async function pickBook(e: Event & { currentTarget: HTMLInputElement }) {
+    const f = e.currentTarget.files?.[0];
+    e.currentTarget.value = "";
+    if (!f) return;
+    try {
+      const b = await loadBookFile(await f.text());
+      bookMsg = b.book === BOOK ? `Loaded ${Object.keys(b.text).length} entries and sent them to everyone in the room.` : `Loaded, but this file is for "${b.book}", not "${BOOK}".`;
+    } catch (err) { bookMsg = String((err as Error).message ?? err); }
+  }
   let bulkTo = $state("");
   let bulkConfirm = $state(false);
   function switchAll() {
@@ -199,16 +216,29 @@
   </details>
 
   <details>
+    <summary>Rules text {bookCount ? `(loaded, ${bookCount} entries)` : "(not loaded)"}</summary>
+    <p class="muted small">The full text of traits, features, talents, maneuvers and spells for the 0.11 creator comes from a rules text file made from your rulebook. It isn't part of the app. Load it once here: it stays in this browser, and players' sheets get a copy from you the first time they open a text while you're in the room.</p>
+    <div class="row opt">
+      <label class="btn">Load rules text file <input type="file" accept=".json,application/json" hidden onchange={pickBook} /></label>
+      {#if bookCount}
+        <button onclick={() => sendBook(BOOK).then(() => (bookMsg = "Sent to everyone in the room."), (e) => (bookMsg = String(e)))}>Send to players now</button>
+        <button onclick={() => removeBook(BOOK).then(() => (bookMsg = "Removed from this browser."))}>Remove</button>
+      {/if}
+    </div>
+    {#if bookMsg}<p class="small">{bookMsg}</p>{/if}
+  </details>
+
+  <details>
     <summary>Optional features</summary>
     <label class="opt"><input type="checkbox" checked={settings.npcs} onchange={() => toggle("npcs")} /> NPC sheets (GM only, kept private in your browser)</label>
     <label class="opt"><input type="checkbox" checked={settings.tokens} onchange={() => toggle("tokens")} /> Token links (right-click a token to link or open a sheet)</label>
     <label class="opt"><input type="checkbox" checked={settings.previewRules} onchange={() => toggle("previewRules")} /> Preview rules (DC20 0.11 draft; players can switch their sheet at the bottom of it)</label>
-    {#if settings.previewRules && party.length}
+    {#if party.length}
       <div class="row opt">
         Switch every party sheet to
         <select bind:value={bulkTo}>
           <option value="">choose rules…</option>
-          {#each selectableRulesets(true) as r}<option value={r.id}>{r.label}</option>{/each}
+          {#each selectableRulesets(settings.previewRules) as r}<option value={r.id}>{r.label}</option>{/each}
         </select>
         {#if bulkTo && !bulkConfirm}<button onclick={() => (bulkConfirm = true)}>Switch all</button>{/if}
         {#if bulkTo && bulkConfirm}<button class="primary" onclick={switchAll}>Confirm: switch {party.filter((p) => p.c.ruleset !== bulkTo).length} sheet(s)</button><button onclick={() => (bulkConfirm = false)}>Cancel</button>{/if}
@@ -236,6 +266,8 @@
   tbody tr:hover { background: var(--panel); }
   td.low { color: var(--bad); }
   details { margin-top: 14px; }
+  .btn { display: inline-block; border: 1px solid var(--line); border-radius: 6px; padding: 4px 10px; cursor: pointer; background: var(--panel); }
+  .btn:hover { border-color: var(--accent); }
   summary { cursor: pointer; color: var(--muted); }
   .meter { height: 10px; background: #171a26; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; margin: 6px 0; }
   .fill { height: 100%; background: var(--good); }

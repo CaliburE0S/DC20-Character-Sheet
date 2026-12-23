@@ -1,7 +1,11 @@
 #!/usr/bin/env python3
 """Build the DC20 0.11 creator index from the Core Rules Beta 0.11 PDF.
 
-    python3 scripts/build-pack-0.11.py <DC20_Core_Rules_Beta_0_11.pdf> src/engine/rulesets/dc20-0.11/pack.json
+    python3 scripts/build-pack-0.11.py <DC20_Core_Rules_Beta_0_11.pdf> src/engine/rulesets/dc20-0.11/pack.json [rules-text.json]
+
+With a third argument it also writes the full text of every item, as simple
+HTML keyed by item id. That file is rulebook text: keep it private (the
+app loads it from the GM's browser), never commit it.
 
 Needs pdfplumber. Writes only names, ids, numbers and page numbers: no rules
 text leaves the PDF. Numeric effects (HP, PD, Speed, points, ...) are read
@@ -15,6 +19,7 @@ import sys
 import pdfplumber
 
 PDF, OUT = sys.argv[1], sys.argv[2]
+TEXT_OUT = sys.argv[3] if len(sys.argv) > 3 else None
 pdf = pdfplumber.open(PDF)
 
 # ---------------------------------------------------------------- page stream
@@ -499,3 +504,107 @@ pack = {
 }
 json.dump(pack, open(OUT, "w"), separators=(",", ":"), ensure_ascii=False)
 print(f"{len(classes)} classes, {len(ancestries)} ancestries, {len(talents)} talents, {len(maneuvers)} maneuvers, {len(spells)} spells, {len(items)} items")
+
+# ---------------------------------------------------------------- full text (private)
+
+def esc(t):
+    return t.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+
+def to_html(lines):
+    """Stream lines of one item -> simple HTML."""
+    out, para, kind, para_src = [], [], None, []
+    def flush():
+        nonlocal para, kind
+        if para:
+            txt = " ".join(para).replace("- ", "-") if False else " ".join(para)
+            tag = {"li": "li", "tip": "p class=\"tip\"", "p": "p"}[kind]
+            out.append(f"<{tag}>{txt}</{tag.split()[0]}>")
+        para, kind = [], None
+    FIELD = re.compile(r"^(•\s*)?(Cost|Range|Duration|Targets?|Area|Requirements?|Source|School|Tags|Spell List):")
+    for k, t in lines:
+        if kind and para and FIELD.match(para_src[-1] if para_src else ""):
+            flush()  # one-line fields (Cost, Range, ...) end their paragraph
+        para_src.append(t)
+        if k == "SUB" or k == "H3":
+            flush()
+            out.append(f"<h4>{esc(t)}</h4>")
+            continue
+        if k == "TIP":
+            if kind != "tip" or t.startswith(("DC Tip", "Example", "Beta Note")):
+                flush()
+                kind = "tip"
+            para.append(esc(t))
+            continue
+        lead = re.match(r"^(•\s*)?(\(-?\d+\)\s*)?([A-Z][^:.]{0,40}:)(.*)$", t)
+        if t.startswith("•"):
+            flush()
+            kind = "li"
+            t2 = t[1:].strip()
+            m = re.match(r"^([A-Z][^:.]{0,40}:)(.*)$", t2)
+            para.append(f"<b>{esc(m.group(1))}</b>{esc(m.group(2))}" if m and k == "B" else esc(t2))
+        elif k == "B" and lead:
+            flush()
+            kind = "p"
+            para.append(f"<b>{esc((lead.group(2) or '') + lead.group(3))}</b>{esc(lead.group(4))}")
+        elif k == "I":
+            flush()
+            kind = "p"
+            para.append(f"<i>{esc(t)}</i>")
+        else:
+            if kind is None or kind == "tip":
+                flush()
+                kind = "p"
+            para.append(esc(t))
+    flush()
+    html = "".join(out).replace("</li><li>", "</li><li>")
+    html = re.sub(r"((?:<li>.*?</li>)+)", r"<ul>\1</ul>", html)
+    return html
+
+def block(name, page, until):
+    """Lines after the heading `name` on `page` (or the next page) until `until(kind, text)`."""
+    for pn in (page, page - 1):
+        lines = stream(pn) + stream(pn + 1) if pn > 0 else []
+        for i, (k, t, _) in enumerate(lines):
+            hit = (k.startswith("H") and SUBLEVEL.sub("", t).strip().lower() == name.lower()) or \
+                  (k == "B" and re.match(r"^\(-?\d+\) " + re.escape(name) + ":", t))
+            if not hit:
+                continue
+            body = []
+            if k == "B":
+                body.append((k, t))
+            for k2, t2, _ in lines[i + 1:]:
+                if until(k2, t2):
+                    break
+                body.append((k2, t2))
+            return body
+    return None
+
+if TEXT_OUT:
+    _cache = {}
+    _stream = stream
+    def stream(pn):  # noqa: F811 - memoized for the text pass
+        if pn not in _cache:
+            _cache[pn] = _stream(pn)
+        return _cache[pn]
+    texts, missing = {}, []
+    for id_, it in items.items():
+        t = it["t"]
+        if t in ("class-entry", "ancestry", "path") or id_.startswith(("sub.paragon", "sf.paragon")):
+            continue
+        if t == "trait":
+            stop = lambda k, x: k.startswith("H") or (k == "B" and re.match(r"^\(-?\d+\) [^:]+:", x))
+        elif t == "subclass":
+            stop = lambda k, x: k.startswith("H")
+        elif t in ("spell", "maneuver"):
+            stop = lambda k, x: k in ("H1", "H2", "H3")
+        else:
+            stop = lambda k, x: k in ("H1", "H2", "H3")
+        b = block(it["n"], it["p"], stop)
+        if b:
+            texts[id_] = to_html(b)
+        else:
+            missing.append(id_)
+    for lvl in (2, 4, 6, 8):
+        pass
+    json.dump({"book": "DC20 Core Rules Beta 0.11", "text": texts}, open(TEXT_OUT, "w"), separators=(",", ":"), ensure_ascii=False)
+    print(f"text for {len(texts)} items; none found for {len(missing)}: {missing[:20]}")

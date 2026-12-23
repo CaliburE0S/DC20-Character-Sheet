@@ -3,6 +3,7 @@
 import OBR from "@owlbear-rodeo/sdk";
 import { EXT_ID, readRoom } from "./obr/room";
 import { getSettings, onSettingsChange } from "./obr/settings";
+import { listenForBooks } from "./obr/rulesBook";
 import { LINK_KEY, getLastOpened, linkTokens, requestOpen, type TokenLink } from "./obr/tokens";
 
 const ICON = new URL("icon.svg", document.baseURI).href;
@@ -60,6 +61,8 @@ async function disable() {
 }
 
 OBR.onReady(async () => {
+  // Rules text: everyone keeps copies the GM sends; the GM's browser answers requests.
+  listenForBooks((await OBR.player.getRole()) === "GM");
   let on = false;
   const apply = async (tokens: boolean) => {
     if (tokens === on) return;

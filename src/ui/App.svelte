@@ -1,6 +1,8 @@
 <script lang="ts">
   import { onDestroy } from "svelte";
   import { getContext, type Context } from "../obr/context";
+  import { listenForBooks } from "../obr/rulesBook";
+  import { setInOwlbear } from "./bookState.svelte";
   import { CharacterStore, type StoreState } from "../storage/store";
   import { createCharacter } from "../engine/character";
   import { decodeCharacter } from "../storage/record";
@@ -59,6 +61,8 @@
       }
       // Optional features (off unless the GM switches them on).
       if (c.inOwlbear) {
+        setInOwlbear(true);
+        listenForBooks(false);
         settings = await getSettings();
         onSettingsChange((v) => { settings = v; store?.setPartySize(v.partySize); });
         store?.setPartySize(settings.partySize);

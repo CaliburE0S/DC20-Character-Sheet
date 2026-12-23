@@ -70,3 +70,12 @@ maximum increases by 1"); features whose numbers depend on an option
 (Divine Domain, Favored Terrain, Spellblade Disciplines, Sorcerous Origins,
 Pact Boons, Runes) are not applied. Hand-checked exceptions are in `EXTRA`
 and `CHOICES` in the script. Tests: `tests/build-0.11.test.ts`.
+
+## Full rules text
+
+Not in this repository. `build-pack-0.11.py` with a third argument writes a
+private text file (HTML per item id). The GM loads it in Party > Rules text;
+it's kept in IndexedDB in that browser and sent, compressed and chunked, to
+players over Owlbear broadcast (`src/obr/rulesBook.ts`). The GM's background
+page answers players' requests, so the GM's panel can be closed. Players
+keep their copy too.
