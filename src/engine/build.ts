@@ -10,6 +10,22 @@ import type { Character } from "./character";
 import type { Ruleset } from "./ruleset";
 
 export type PackEffect = [target: string, value: number, when?: "noArmor"];
+/** What a spell or maneuver grant (or a class Spell List) allows; any key that matches is enough. */
+export interface PickFilter {
+  sources?: string[];
+  schools?: string[];
+  tags?: string[];
+  names?: string[];
+  /** maneuver types (Attack, Defense, Grapple, Utility) */
+  types?: string[];
+  /** from the character's Spell List */
+  list?: boolean;
+  /** a limit the sheet can't check (shown to the player) */
+  note?: string;
+  /** a Spell List where the player picks sources or schools */
+  choose?: { kind: "sources" | "schools"; n: number };
+}
+export type PackGrant = [kind: "spells" | "maneuvers", n: number, filter?: PickFilter];
 export interface PackItem {
   n: string;
   /** dc20rpg file to fetch the text from */
@@ -21,6 +37,9 @@ export interface PackItem {
   src?: string;
   school?: string;
   sources?: string;
+  tags?: string[];
+  /** spells/maneuvers this item lets you learn, with their limits */
+  g?: PackGrant[];
 }
 export interface PackClass {
   id: string; name: string; key: string; martial: boolean; spellcaster: boolean;
@@ -29,6 +48,7 @@ export interface PackClass {
   levels: { level: number; name: string; choose: number; talent: boolean; items: string[] }[];
   /** features each subclass grants by level, once it's picked */
   subclasses?: { id: string; features: { level: number; items: string[] }[] }[];
+  spellList?: PickFilter;
 }
 export interface PackAncestry { id: string; name: string; points: number; traits: { id: string; cost: number; mandatory: boolean }[] }
 export interface Pack {
@@ -61,6 +81,8 @@ export interface Build {
   traits: string[];
   /** chosen features, talents, maneuvers, techniques, spells */
   picks: string[];
+  /** Spell List choices: sources or schools for classes that pick them, or a class whose list a martial class uses */
+  opts?: { sources?: string[]; schools?: string[]; listClass?: string };
 }
 
 export function normBuild(v: unknown): Build | undefined {
@@ -72,6 +94,11 @@ export function normBuild(v: unknown): Build | undefined {
     ...(typeof b.ancestry === "string" && b.ancestry ? { ancestry: b.ancestry } : {}),
     traits: ids(b.traits),
     picks: ids(b.picks),
+    ...(b.opts && typeof b.opts === "object" ? { opts: {
+      ...(Array.isArray(b.opts.sources) ? { sources: ids(b.opts.sources) } : {}),
+      ...(Array.isArray(b.opts.schools) ? { schools: ids(b.opts.schools) } : {}),
+      ...(typeof b.opts.listClass === "string" ? { listClass: b.opts.listClass } : {}),
+    } } : {}),
   };
 }
 
@@ -196,4 +223,102 @@ export function levelGains(c: Character, rs: Ruleset, rules: BuildRules, level: 
     choices: cls.levels.filter((l) => l.level === level && l.choose).map((l) => l.name),
   };
   return g;
+}
+
+// ---------------------------------------------------------------- spells and maneuvers you may pick
+
+export type PickKind = "spells" | "maneuvers";
+export interface Grant { from: string; n: number; filter: PickFilter | null; used: string[] }
+
+/** The character's Spell List, with the player's source/school choices filled in. */
+export function spellList(c: Character, rs: Ruleset): PickFilter | null {
+  const pack = rs.pack;
+  let cls = buildClass(c, rs);
+  if (cls && !cls.spellList && c.build?.opts?.listClass) cls = pack?.classes.find((x) => x.key === c.build!.opts!.listClass);
+  const l = cls?.spellList;
+  if (!l) return null;
+  const { choose, ...fixed } = l;
+  const out: PickFilter = { ...fixed };
+  if (choose) {
+    const picked = (c.build?.opts?.[choose.kind] ?? []).slice(0, choose.n);
+    if (picked.length) out[choose.kind] = [...(out[choose.kind] ?? []), ...picked];
+    else if (!fixed.sources && !fixed.schools && !fixed.tags) return { note: `choose your Spell List's ${choose.kind === "sources" ? "Spell Source" : "Spell Schools"} under Class` };
+  }
+  return out;
+}
+
+/** Whether a pack item fits a filter (a `list` filter uses the character's Spell List). */
+export function fits(rs: Ruleset, id: string, f: PickFilter | null, list: PickFilter | null): boolean {
+  if (!f) return true;
+  const it = rs.pack?.items[id];
+  if (!it) return false;
+  if (f.list) return list ? fits(rs, id, { ...list, list: false }, null) : true;
+  let checked = false;
+  const any = (want: string[] | undefined, have: string[]) => {
+    if (!want) return false;
+    checked = true;
+    return want.some((w) => have.includes(w));
+  };
+  const srcs = (it.sources ?? "").split(",").map((x) => x.trim());
+  const hit = any(f.names, [it.n]) || any(f.types, [it.school ?? ""]) || any(f.sources, srcs) || any(f.schools, [it.school ?? ""]) || any(f.tags, it.tags ?? []);
+  return hit || !checked;
+}
+
+/** Short description of a filter, for the player. */
+export function filterLabel(f: PickFilter | null, list: PickFilter | null): string {
+  if (!f) return "any";
+  if (f.list) return list ? `your Spell List: ${filterLabel({ ...list, list: false }, null)}` : "your Spell List";
+  const or = (xs: string[]) => (xs.length > 1 ? `${xs.slice(0, -1).join(", ")} or ${xs[xs.length - 1]}` : xs[0]);
+  const parts: string[] = [];
+  if (f.names) parts.push(or(f.names));
+  if (f.types) parts.push(`${or(f.types)} maneuvers`);
+  if (f.sources) parts.push(`${or(f.sources)} Source`);
+  if (f.schools) parts.push(`${or(f.schools)} School`);
+  if (f.tags) parts.push(`${or(f.tags)} tag`);
+  if (f.note) parts.push(f.note);
+  return parts.join(", or ") || "any";
+}
+
+/** Every grant of spells or maneuvers the character has, and which picks fill which grant. */
+export function pickGrants(c: Character, rs: Ruleset, kind: PickKind): { grants: Grant[]; unassigned: string[]; list: PickFilter | null } {
+  const pack = rs.pack;
+  const list = kind === "spells" ? spellList(c, rs) : null;
+  if (!pack || !c.build) return { grants: [], unassigned: [], list };
+  const grants: Grant[] = [];
+  const cls = buildClass(c, rs);
+  if (cls) {
+    const n = upTo(cls.scaling[kind], c.level);
+    if (n) grants.push({ from: `${cls.name} (class table)`, n, filter: kind === "spells" ? { list: true } : null, used: [] });
+  }
+  for (const id of activeItems(c, rs)) {
+    const it = pack.items[id];
+    if (!it) continue;
+    const g = (it.g ?? []).filter((x) => x[0] === kind);
+    if (g.length) for (const [, n, f] of g) grants.push({ from: it.n, n, filter: f ?? null, used: [] });
+    else {
+      const n = (it.e ?? []).filter((e) => e[0] === `known.${kind}`).reduce((t, e) => t + e[1], 0);
+      if (n) grants.push({ from: it.n, n, filter: null, used: [] });
+    }
+  }
+  const all = kind === "spells" ? pack.spells : pack.maneuvers;
+  const picked = (c.build.picks ?? []).filter((id) => all.includes(id));
+  // Fill the narrowest grants first so a pick that fits a narrow grant isn't wasted on a broad one.
+  const width = (g: Grant) => all.filter((id) => fits(rs, id, g.filter, list)).length;
+  const order = [...grants].sort((a, b) => width(a) - width(b));
+  const left = new Set(picked);
+  for (const g of order) {
+    for (const id of picked) {
+      if (g.used.length >= g.n) break;
+      if (left.has(id) && fits(rs, id, g.filter, list)) { g.used.push(id); left.delete(id); }
+    }
+  }
+  return { grants, unassigned: [...left], list };
+}
+
+/** Unpicked items that some grant with room left would allow. */
+export function pickable(c: Character, rs: Ruleset, kind: PickKind): Set<string> {
+  const { grants, list } = pickGrants(c, rs, kind);
+  const all = kind === "spells" ? rs.pack?.spells ?? [] : rs.pack?.maneuvers ?? [];
+  const open = grants.filter((g) => g.used.length < g.n);
+  return new Set(all.filter((id) => !c.build?.picks.includes(id) && open.some((g) => fits(rs, id, g.filter, list))));
 }

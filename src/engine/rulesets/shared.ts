@@ -4,7 +4,7 @@
 import { sum, type Calc } from "../calc";
 import type { Character } from "../character";
 import type { Ruleset } from "../ruleset";
-import { budgets, type BuildRules } from "../build";
+import { budgets, pickGrants, type BuildRules } from "../build";
 
 export type Part = { label: string; value: number };
 
@@ -93,5 +93,12 @@ export function deriveBudgets(c: Character, calc: Calc, rs: Ruleset, rules: Buil
     calc.stat(`points.${k}.max`, sum(...v.maxParts));
     calc.stat(`points.${k}.left`, sum({ label: "Available", value: v.max }, { label: "Spent", value: -v.spent }));
     if (v.spent > v.max && (v.max > 0 || k !== "techniques")) warnings.push(`${v.spent - v.max} more ${NAMES[k]} point${v.spent - v.max > 1 ? "s" : ""} spent than available.`);
+  }
+  // Picks that none of the character's spell/maneuver features allow.
+  for (const kind of ["spells", "maneuvers"] as const) {
+    const { grants, unassigned } = pickGrants(c, rs, kind);
+    const room = grants.reduce((t, g) => t + g.n - g.used.length, 0);
+    if (room === 0) continue; // already reported as too many picks
+    for (const id of unassigned) warnings.push(`${rs.pack?.items[id]?.n ?? id} isn't allowed by any of your ${kind === "spells" ? "spell" : "maneuver"} features.`);
   }
 }

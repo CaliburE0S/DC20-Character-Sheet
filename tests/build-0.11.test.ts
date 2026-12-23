@@ -101,3 +101,38 @@ describe("0.11 creator math", () => {
     expect(v(hero({ level: 6 }, { picks: ["t.general.healthy"] }))["hp.max"]).toBe(9 + 1 + 2 + 1 + 2 + 1 + 2 + 3 + 1 + 6);
   });
 });
+
+import { pickable, pickGrants } from "../src/engine/build";
+const id = (kind: "spells" | "maneuvers", n: string) => (kind === "spells" ? pack.spells : pack.maneuvers).find((x) => pack.items[x].n === n)!;
+
+describe("0.11 spell and maneuver limits", () => {
+  it("a Cleric's class spells come from the Divine list", () => {
+    const c = hero({}, { class: cls("Cleric").id, picks: [id("spells", "Heal"), id("spells", "Fire Bolt")] });
+    const g = pickGrants(c, dc20_0_11, "spells");
+    expect(g.grants[0].used.map((x) => pack.items[x].n)).toEqual(["Heal"]);
+    expect(g.unassigned.map((x) => pack.items[x].n)).toEqual(["Fire Bolt"]);
+    expect(computeSheet(c).warnings.join()).toMatch(/Fire Bolt isn't allowed/);
+    expect(pickable(c, dc20_0_11, "spells").has(id("spells", "Fire Bolt"))).toBe(false);
+  });
+
+  it("a narrow grant (High Elf Magic, Arcane) is filled before the broad one", () => {
+    const elf = anc("Elf");
+    const high = elf.traits.find((t) => pack.items[t.id].n === "High Elf Magic")!.id;
+    const c = hero({}, { class: cls("Cleric").id, ancestry: elf.id, traits: [high], picks: [id("spells", "Fire Bolt"), id("spells", "Heal")] });
+    const g = pickGrants(c, dc20_0_11, "spells");
+    expect(g.unassigned).toEqual([]);
+    expect(g.grants.find((x) => x.from === "High Elf Magic")!.used.map((x) => pack.items[x].n)).toEqual(["Fire Bolt"]);
+  });
+
+  it("Sorcerer picks a Spell Source; ancestry maneuvers are limited to their list", () => {
+    const sorc = hero({}, { class: cls("Sorcerer").id, opts: { sources: ["Primal"] }, picks: [id("spells", "Fire Bolt")] });
+    expect(pickGrants(sorc, dc20_0_11, "spells").unassigned.length).toBe(pack.items[id("spells", "Fire Bolt")].sources!.includes("Primal") ? 0 : 1);
+    const dwarf = anc("Dwarf");
+    const dm = dwarf.traits.find((t) => pack.items[t.id].n === "Dwarven Maneuvers")!.id;
+    const c = hero({}, { class: cls("Wizard").id, ancestry: dwarf.id, traits: [dm], picks: [id("maneuvers", "Cleave")] });
+    expect(pickGrants(c, dc20_0_11, "maneuvers").unassigned.length).toBe(1);
+    expect([...pickable(c, dc20_0_11, "maneuvers")].length).toBe(3); // the wrong pick doesn't use up the grant
+    const ok = hero({}, { class: cls("Wizard").id, ancestry: dwarf.id, traits: [dm] });
+    expect([...pickable(ok, dc20_0_11, "maneuvers")].map((x) => pack.items[x].n).sort()).toEqual(["Brace", "Recover", "Resolve"]);
+  });
+});

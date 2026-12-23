@@ -4,8 +4,10 @@
   // each item shows its rulebook page.
   import type { ComputedSheet } from "../engine";
   import type { Character } from "../engine/character";
-  import { activeTraits, buildAncestry, buildClass, emptyBuild, grantedFeatures, levelGains, subclassFeatures, type Build } from "../engine/build";
+  import { activeTraits, buildAncestry, buildClass, emptyBuild, filterLabel, grantedFeatures, levelGains, pickable, pickGrants, subclassFeatures, type Build } from "../engine/build";
   import RulesText from "./RulesText.svelte";
+  import Fold from "./Fold.svelte";
+  import PickList from "./PickList.svelte";
 
   let { character, sheet, editable, onchange, ongo }: {
     character: Character;
@@ -46,11 +48,13 @@
     setBuild({ traits: [...t] });
   }
   let allTraits = $state(false);
-  const traitRows = $derived(
-    allTraits
-      ? pack.ancestries.flatMap((a) => a.traits.map((t) => ({ ...t, from: a.name })))
-      : (anc?.traits ?? []).map((t) => ({ ...t, from: anc!.name })),
-  );
+  // Traits grouped by ancestry: yours first; a trait shared by several (the
+  // general Beast traits) is listed once.
+  const traitGroups = $derived.by(() => {
+    const list = allTraits ? [...(anc ? [anc] : []), ...pack.ancestries.filter((a) => a.id !== anc?.id)] : anc ? [anc] : [];
+    const seen = new Set<string>();
+    return list.map((a) => ({ a, traits: a.traits.filter((t) => !seen.has(t.id) && (seen.add(t.id), true)) })).filter((g) => g.traits.length);
+  });
   const active = $derived(new Set(activeTraits(character, rs)));
   const granted = $derived(grantedFeatures(character, rs));
   const typedBases = $derived(cls && (character.resources.hpBase || character.resources.spBase || character.resources.mpBase));
@@ -64,11 +68,44 @@
 
   // Pickers: talents, maneuvers, techniques, spells.
   const LISTS = $derived([
-    { key: "talents", label: "Talents", ids: [...pack.talents.filter((id) => !pack.items[id]?.src || pack.items[id].src === cls?.key), ...Object.entries(pack.items).filter(([, i]) => i.t === "class" && i.src === cls?.key && /talent/i.test(i.n)).map(([id]) => id)] },
-    { key: "maneuvers", label: "Maneuvers", ids: pack.maneuvers },
-    { key: "techniques", label: "Techniques", ids: pack.techniques },
-    { key: "spells", label: "Spells", ids: pack.spells },
+    { key: "talents", label: "Talents", noun: "talent", ids: [...pack.talents.filter((id) => !pack.items[id]?.src || pack.items[id].src === cls?.key), ...Object.entries(pack.items).filter(([, i]) => i.t === "class" && i.src === cls?.key && /talent/i.test(i.n)).map(([id]) => id)] },
+    { key: "maneuvers", label: "Maneuvers", noun: "maneuver", ids: pack.maneuvers },
+    { key: "techniques", label: "Techniques", noun: "technique", ids: pack.techniques },
+    { key: "spells", label: "Spells", noun: "spell", ids: pack.spells },
   ]);
+  const grants = $derived({ spells: pickGrants(character, rs, "spells"), maneuvers: pickGrants(character, rs, "maneuvers") });
+  const allowedFor = (key: string) => (key === "spells" || key === "maneuvers" ? pickable(character, rs, key) : null);
+  const groupFor = (key: string) => (id: string) => {
+    const it = pack.items[id];
+    if (key === "talents") return it?.src ? `${cls?.name ?? "Class"} talents` : "General talents";
+    if (key === "maneuvers") return it?.school ? `${it.school} maneuvers` : "Maneuvers";
+    if (key === "spells") return it?.school || "Other";
+    return "";
+  };
+  // Spell List choices (Sorcerer source, Spellblade/Warlock schools, or a martial class on the Spellcaster Path).
+  const SOURCES = ["Arcane", "Divine", "Primal"];
+  const SCHOOLS = $derived([...new Set(pack.spells.map((id) => pack.items[id]?.school).filter((x): x is string => !!x))].sort());
+  const listChoice = $derived(cls?.spellList?.choose ?? null);
+  const needsListClass = $derived(!!cls && !cls.spellList && (b?.picks ?? []).some((id) => id.startsWith("path.spellcaster")));
+  function setOpt(kind: "sources" | "schools", value: string, on: boolean, n: number) {
+    const cur = new Set(b?.opts?.[kind] ?? []);
+    if (on) cur.add(value); else cur.delete(value);
+    setBuild({ opts: { ...(b?.opts ?? {}), [kind]: [...cur].slice(0, n) } });
+  }
+  const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
+  // Yellow notes for folded sections.
+  const pointsAlert = $derived(POINT_ROWS.filter(({ k }) => k !== "ancestry" && left(k) !== 0).map(({ k, label }) => left(k) > 0 ? `${left(k)} ${label.toLowerCase()}` : `${label} over by ${-left(k)}`).join(", ") + (POINT_ROWS.some(({ k }) => k !== "ancestry" && left(k) > 0) ? " to spend" : ""));
+  const ancestryAlert = $derived(!b?.ancestry ? "choose an ancestry" : left("ancestry") > 0 ? `${plural(left("ancestry"), "point")} to spend` : left("ancestry") < 0 ? `over by ${-left("ancestry")}` : "");
+  const openChoices = $derived(cls ? cls.levels.filter((l) => l.level <= character.level && l.choose && picked(l.items).length < l.choose).map((l) => l.name.toLowerCase()) : []);
+  const classAlert = $derived(!b?.class ? "choose a class" : [
+    ...openChoices.map((n) => `choose ${n}`),
+    ...((listChoice && (b?.opts?.[listChoice.kind]?.length ?? 0) < listChoice.n) || (needsListClass && !b?.opts?.listClass) ? ["choose your Spell List"] : []),
+  ].join(", "));
+  function listAlert(key: string): string {
+    const l = left(key) ?? 0;
+    const bad = key === "spells" || key === "maneuvers" ? grants[key].unassigned.length : 0;
+    return [l > 0 ? `${l} to pick` : l < 0 ? `${-l} too many` : "", bad ? `${bad} not allowed` : ""].filter(Boolean).join(", ");
+  }
   const picked = (ids: string[]) => (b?.picks ?? []).filter((id) => ids.includes(id));
   const subFeatures = $derived(subclassFeatures(character, rs));
   const fromBook = $derived(!!pack.source.book);
@@ -83,95 +120,113 @@
   {#if editable}<button class="primary" onclick={() => setBuild({})}>Use the character creator</button>{/if}
   <p class="muted small">Your current numbers stay as they are until you pick a class.</p>
 {:else}
-  <h2>Points</h2>
-  <div class="points">
-    {#each POINT_ROWS as { k, label, tab }}
-      <div class="pt" class:over={left(k) < 0} class:done={left(k) === 0}>
-        <b>{left(k)}</b> <span>of {max(k)} {label} left</span>
-        {#if tab && editable}<button class="link" onclick={() => tab && ongo(tab)}>spend</button>{/if}
-      </div>
-    {/each}
-  </div>
-  <p class="muted small">Attributes start at −2; each point raises one by 1 (max +3 at level 1). Skill points add Intelligence.</p>
-
-  <h2>Ancestry</h2>
-  <div class="row">
-    <select value={b.ancestry ?? ""} disabled={!editable} onchange={(e) => pickAncestry(e.currentTarget.value)}>
-      <option value="">Choose ancestry…</option>
-      {#each pack.ancestries as a}<option value={a.id}>{a.name}</option>{/each}
-    </select>
-    <label class="inline"><input type="checkbox" bind:checked={allTraits} /> traits from all ancestries</label>
-  </div>
-  {#if traitRows.length}
-    <div class="list">
-      {#each traitRows as t (t.id + t.from)}
-        <div class="item">
-          <input type="checkbox" checked={active.has(t.id)} disabled={!editable || t.mandatory} onchange={(e) => toggleTrait(t.id, e.currentTarget.checked)} />
-          <span class="cost" title="Ancestry points">{t.cost}</span>
-          <div class="grow"><RulesText {pack} id={t.id} />{#if allTraits}<span class="muted small"> {t.from}</span>{/if}{#if t.mandatory}<span class="muted small"> (always)</span>{/if}</div>
+  <Fold id="points" title="Points" summary={POINT_ROWS.map(({ k, label }) => `${left(k)} ${label}`).join(" · ")} alert={pointsAlert}>
+    <div class="points">
+      {#each POINT_ROWS as { k, label, tab }}
+        <div class="pt" class:over={left(k) < 0} class:done={left(k) === 0}>
+          <b>{left(k)}</b> <span>of {max(k)} {label} left</span>
+          {#if tab && editable}<button class="link" onclick={() => tab && ongo(tab)}>spend</button>{/if}
         </div>
       {/each}
     </div>
-  {/if}
+    <p class="muted small">Attributes start at −2; each point raises one by 1 (max +3 at level 1). Skill points add Intelligence.</p>
+  </Fold>
 
-  <h2>Class</h2>
-  <div class="row">
-    <select value={b.class ?? ""} disabled={!editable} onchange={(e) => pickClass(e.currentTarget.value)}>
-      <option value="">Choose class…</option>
-      {#each pack.classes as c}<option value={c.id}>{c.name}</option>{/each}
-    </select>
-    {#if cls}<RulesText {pack} id={cls.id} label="Class text" />{/if}
-  </div>
-  {#if typedBases}
-    <p class="note">You also have HP {character.resources.hpBase}, Stamina {character.resources.spBase}, Mana {character.resources.mpBase} typed in under "Maximums and thresholds". They're added on top of the class values.
-      {#if editable}<button onclick={() => onchange({ ...character, resources: { ...character.resources, hpBase: 0, spBase: 0, mpBase: 0 } })}>Clear typed values</button>{/if}</p>
-  {/if}
-  {#if cls}
-    <p class="muted small">From your class at level {character.level}: HP {cls.scaling.hp.slice(0, character.level).reduce((t, n) => t + n, 0)}, Stamina {cls.scaling.sp.slice(0, character.level).reduce((t, n) => t + n, 0)}, Mana {cls.scaling.mp.slice(0, character.level).reduce((t, n) => t + n, 0)}.</p>
-    <h3>Class features</h3>
-    {#each cls.levels.filter((l) => l.level <= character.level) as l}
-      <div class="lvl muted small">Level {l.level}{l.choose ? `: ${l.name !== "Class Features" ? `${l.name}, ` : ""}choose ${l.choose}` : ""}</div>
-      <div class="list">
-        {#each l.items as id}
-          <div class="item">
-            {#if l.choose}<input type="checkbox" checked={b.picks.includes(id)} disabled={!editable || (!b.picks.includes(id) && picked(l.items).length >= l.choose)} onchange={(e) => togglePick(id, e.currentTarget.checked)} />{/if}
-            <div class="grow"><RulesText {pack} id={id} /></div>
-          </div>
-        {/each}
-      </div>
+  <Fold id="ancestry" title="Ancestry" summary={[anc?.name, ...(b.traits ?? []).map(name)].filter(Boolean).join(" · ")} alert={ancestryAlert}>
+    <div class="row">
+      <select value={b.ancestry ?? ""} disabled={!editable} onchange={(e) => pickAncestry(e.currentTarget.value)}>
+        <option value="">Choose ancestry…</option>
+        {#each pack.ancestries as a}<option value={a.id}>{a.name}</option>{/each}
+      </select>
+      <label class="inline"><input type="checkbox" bind:checked={allTraits} /> traits from all ancestries</label>
+    </div>
+    {#each traitGroups as { a, traits }, gi (a.id)}
+      <details class="anc" open={gi === 0 && a.id === anc?.id}>
+        <summary>{a.name} traits <span class="muted small">{traits.filter((t) => active.has(t.id)).length ? `${traits.filter((t) => active.has(t.id)).length} taken` : ""}</span></summary>
+        <div class="list">
+          {#each traits as t (t.id)}
+            <div class="item">
+              <input type="checkbox" checked={active.has(t.id)} disabled={!editable || t.mandatory} onchange={(e) => toggleTrait(t.id, e.currentTarget.checked)} />
+              <span class="cost" title="Ancestry points">{t.cost}</span>
+              <div class="grow"><RulesText {pack} id={t.id} />{#if t.mandatory}<span class="muted small"> (always)</span>{/if}</div>
+            </div>
+          {/each}
+        </div>
+      </details>
     {/each}
-    {#each subFeatures as f}
-      <div class="lvl muted small">Level {f.level} (subclass)</div>
-      <div class="list">
-        {#each f.items as id}<div class="item"><div class="grow"><RulesText {pack} id={id} /></div></div>{/each}
-      </div>
-    {/each}
-    {#if character.level > Math.max(...cls.levels.map((l) => l.level), ...(cls.subclasses ?? []).flatMap((s) => s.features.map((f) => f.level)))}
-      <p class="muted small">The {rs.label} data lists class features up to level {Math.max(...cls.levels.map((l) => l.level))}. Add later features in the Features tab.</p>
+  </Fold>
+
+  <Fold id="class" title="Class" summary={[cls?.name, ...(b.picks ?? []).filter((id) => pack.items[id]?.t === "subclass").map(name)].filter(Boolean).join(" · ")} alert={classAlert}>
+    <div class="row">
+      <select value={b.class ?? ""} disabled={!editable} onchange={(e) => pickClass(e.currentTarget.value)}>
+        <option value="">Choose class…</option>
+        {#each pack.classes as c}<option value={c.id}>{c.name}</option>{/each}
+      </select>
+      {#if cls}<RulesText {pack} id={cls.id} label="Class text" />{/if}
+    </div>
+    {#if typedBases}
+      <p class="note">You also have HP {character.resources.hpBase}, Stamina {character.resources.spBase}, Mana {character.resources.mpBase} typed in under "Maximums and thresholds". They're added on top of the class values.
+        {#if editable}<button onclick={() => onchange({ ...character, resources: { ...character.resources, hpBase: 0, spBase: 0, mpBase: 0 } })}>Clear typed values</button>{/if}</p>
     {/if}
-  {/if}
-
-  {#each LISTS as list}
-    {@const mine = picked(list.ids)}
-    {#if mine.length || max(list.key) > 0}
-      <h3>{list.label} <span class="muted small">{mine.length} of {max(list.key)}</span></h3>
-      <div class="list">
-        {#each mine as id (id)}
-          <div class="item"><div class="grow"><RulesText {pack} {id} />{#if pack.items[id]?.school}<span class="muted small"> {pack.items[id].school}</span>{/if}</div>
-            {#if editable}<button class="mini" title="Remove" onclick={() => togglePick(id, false)}>×</button>{/if}</div>
-        {/each}
-      </div>
-      {#if editable}
-        <select value="" onchange={(e) => { if (e.currentTarget.value) togglePick(e.currentTarget.value, true); e.currentTarget.value = ""; }}>
-          <option value="">Add {list.label.toLowerCase().replace(/s$/, "")}…</option>
-          {#each list.ids.filter((id) => !b.picks.includes(id)) as id}<option value={id}>{name(id)}{pack.items[id]?.school ? ` (${pack.items[id].school})` : ""}</option>{/each}
+    {#if cls}
+      <p class="muted small">From your class at level {character.level}: HP {cls.scaling.hp.slice(0, character.level).reduce((t, n) => t + n, 0)}, Stamina {cls.scaling.sp.slice(0, character.level).reduce((t, n) => t + n, 0)}, Mana {cls.scaling.mp.slice(0, character.level).reduce((t, n) => t + n, 0)}.</p>
+      {#if listChoice}
+        <div class="lvl muted small">Spell List: choose {listChoice.n} Spell {listChoice.kind === "sources" ? "Source" : "Schools"}{cls.spellList?.tags ? ` (plus ${cls.spellList.tags.join(" and ")} tag spells)` : ""}</div>
+        <div class="chips">
+          {#each listChoice.kind === "sources" ? SOURCES : SCHOOLS as o}
+            {@const on = (b.opts?.[listChoice.kind] ?? []).includes(o)}
+            <label class="chip"><input type="checkbox" checked={on} disabled={!editable || (!on && (b.opts?.[listChoice.kind]?.length ?? 0) >= listChoice.n)} onchange={(e) => setOpt(listChoice.kind, o, e.currentTarget.checked, listChoice.n)} /> {o}</label>
+          {/each}
+        </div>
+      {:else if needsListClass}
+        <div class="lvl muted small">Spellcaster Path: use the Spell List of</div>
+        <select value={b.opts?.listClass ?? ""} disabled={!editable} onchange={(e) => setBuild({ opts: { ...(b.opts ?? {}), listClass: e.currentTarget.value || undefined } })}>
+          <option value="">Choose a class's Spell List…</option>
+          {#each pack.classes.filter((c) => c.spellList) as c}<option value={c.key}>{c.name}</option>{/each}
         </select>
       {/if}
+      <h3>Class features</h3>
+      {#each cls.levels.filter((l) => l.level <= character.level) as l}
+        <div class="lvl muted small">Level {l.level}{l.choose ? `: ${l.name !== "Class Features" ? `${l.name}, ` : ""}choose ${l.choose}` : ""}{#if l.choose && picked(l.items).length < l.choose}<span class="warn"> (not chosen yet)</span>{/if}</div>
+        <div class="list">
+          {#each l.items as id}
+            <div class="item">
+              {#if l.choose}<input type="checkbox" checked={b.picks.includes(id)} disabled={!editable || (!b.picks.includes(id) && picked(l.items).length >= l.choose)} onchange={(e) => togglePick(id, e.currentTarget.checked)} />{/if}
+              <div class="grow"><RulesText {pack} id={id} /></div>
+            </div>
+          {/each}
+        </div>
+      {/each}
+      {#each subFeatures as f}
+        <div class="lvl muted small">Level {f.level} (subclass)</div>
+        <div class="list">
+          {#each f.items as id}<div class="item"><div class="grow"><RulesText {pack} id={id} /></div></div>{/each}
+        </div>
+      {/each}
+      {#if character.level > Math.max(...cls.levels.map((l) => l.level), ...(cls.subclasses ?? []).flatMap((s) => s.features.map((f) => f.level)))}
+        <p class="muted small">The {rs.label} data lists class features up to level {Math.max(...cls.levels.map((l) => l.level))}. Add later features in the Features tab.</p>
+      {/if}
+    {/if}
+  </Fold>
+
+  {#each LISTS as list (list.key)}
+    {@const mine = picked(list.ids)}
+    {#if mine.length || max(list.key) > 0}
+      <Fold id={list.key} title={`${list.label} ${mine.length}/${max(list.key)}`} summary={mine.map(name).join(", ")} alert={listAlert(list.key)}>
+        {#if list.key === "spells" || list.key === "maneuvers"}
+          {@const gr = grants[list.key]}
+          <div class="grants muted small">
+            {#each gr.grants as g}<div>{g.from}: {g.used.length} of {g.n}{g.filter ? ` (${filterLabel(g.filter, gr.list)})` : ""}</div>{/each}
+          </div>
+        {/if}
+        <PickList {pack} ids={list.ids} picked={mine} allowed={allowedFor(list.key)} notAllowed={list.key === "spells" || list.key === "maneuvers" ? grants[list.key].unassigned : []}
+          group={groupFor(list.key)} noun={list.noun} {editable} full={left(list.key) <= 0} onpick={togglePick} />
+      </Fold>
     {/if}
   {/each}
 
   {#if cls && editable && character.level < 20}
-    <h2>Level up</h2>
+    <Fold id="levelup" title="Level up">
     {#if !confirmLevel}
       <button class="primary" onclick={() => (confirmLevel = true)}>Level up to {next}</button>
     {:else if gains}
@@ -197,6 +252,7 @@
         <button onclick={() => (confirmLevel = false)}>Cancel</button>
       </div>
     {/if}
+    </Fold>
   {/if}
 
   {#if editable}
@@ -231,8 +287,14 @@
   .row select { flex: 1; }
   .note { border: 1px solid var(--line); border-radius: 8px; padding: 8px; font-size: 12px; }
   .lvl { margin-top: 6px; }
+  .warn { color: var(--warn); }
+  .anc { margin: 4px 0; }
+  .anc > summary { cursor: pointer; font-size: 12px; font-weight: 600; }
+  .grants { margin: 2px 0 4px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 4px 10px; margin: 2px 0 6px; }
+  .chip { display: flex; gap: 3px; align-items: center; font-size: 12px; }
+  .chip input { width: auto; }
   h3 { font-size: 13px; margin: 12px 0 4px; }
-  .mini { padding: 0 6px; }
   .small { font-size: 11px; }
   .stop { margin-top: 16px; }
   .link { border: none; background: none; color: var(--accent); padding: 0; cursor: pointer; font-size: 11px; }

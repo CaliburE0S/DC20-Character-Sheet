@@ -115,11 +115,44 @@ RULES = [
     (START + r"You gain " + NUM + r" Skill Points?", ["points.skill"], 1),
     (START + r"You gain " + NUM + r" Trade Points?", ["points.trade"], 1),
     (START + r"You gain " + NUM + r" Attribute Points?", ["points.attr"], 1),
-    (START + r"You learn " + NUM + r" (?:additional )?(?:of the following )?Maneuvers?", ["known.maneuvers"], 1),
-    (START + r"(?:Maneuvers(?: Known)?: )?You learn " + NUM + r" (?:additional )?Maneuvers?", ["known.maneuvers"], 1),
-    (START + r"You learn " + NUM + r" (?:additional )?(?:of the following )?Spells?", ["known.spells"], 1),
     (START + r"You decrease your (Might|Agility|Intelligence|Charisma) by " + NUM, None, -1),
 ]
+# "You learn ..." grants of spells and maneuvers, and what they're limited to.
+LEARN = re.compile(r"(?:^|(?<=[.:•] ))[Yy]ou learn (\d+|a|an|one) (?:additional )?(?:of the following )?"
+                   r"(?:(Attack|Defense|Defensive|Grapple|Utility|Arcane) )?(Spells?|Maneuvers?)\b([^.]*)")
+WORDNUM = {"a": 1, "an": 1, "one": 1}
+
+def grant(m):
+    n = int(WORDNUM.get(m.group(1), m.group(1)))
+    kind = "spells" if m.group(3).startswith("Spell") else "maneuvers"
+    rest = m.group(4)
+    f = {}
+    typ = m.group(2)
+    if typ == "Arcane":
+        f["sources"] = ["Arcane"]
+        if "chosen School" in rest:
+            f["note"] = "your chosen School"
+    elif typ:
+        f["types"] = ["Defense" if typ == "Defensive" else typ]
+    names = re.search(r"^(?: of your choice)?: (.*)", rest)
+    if names:
+        f["names"] = [x.strip() for x in re.split(r",\s*(?:and|or)?\s*|\s+(?:and|or)\s+", names.group(1)) if x.strip()]
+    src = re.search(r"from the (Arcane|Divine|Primal) Source", rest)
+    if src:
+        f["sources"] = [src.group(1)]
+    tags = re.search(r"with the ((?:[A-Z][a-z]+,? (?:or )?)+)(?:Spell )?Tags?\b", rest)
+    if tags:
+        f["tags"] = [x for x in re.split(r",\s*|\s+or\s+|\s+", tags.group(1).strip()) if x and x not in ("or", "Spell")]
+    elif re.search(r"Tag", rest):
+        f["note"] = re.sub(r"^\s*(of your choice\s*)?", "", rest).strip()[:60]
+    if "from your Spell List" in rest or (kind == "spells" and not rest.strip() and n and "from" not in rest):
+        f.setdefault("list", True)
+    if re.search(r"from any (Spell )?(Source|List)", rest):
+        f.pop("list", None)
+    elif not f and re.search(r"\b(from|with)\b", rest):
+        f["note"] = rest.strip()[:60]
+    return [kind, n, f] if f else [kind, n]
+
 ATTR = {"Might": "attr.mig", "Agility": "attr.agi", "Intelligence": "attr.int", "Charisma": "attr.cha"}
 
 def effects(text):
@@ -140,7 +173,6 @@ def effects(text):
             else:
                 for tg in targets:
                     out.append([tg, sign * int(m.group(1))])
-    # one phrase can match two rules (maneuvers); keep each target once per amount
     seen, uniq = set(), []
     for e in out:
         k = tuple(e)
@@ -156,16 +188,33 @@ items = {}
 EXTRA = {
     "a.human.attribute-increase": [["points.attr", 1]],
     "a.human.attribute-decrease": [["points.attr", -1]],
-    "c.bard.expert-bard": [["points.skill", 2], ["known.spells", 1]],  # p. 224
+    "c.bard.expert-bard": [["points.skill", 2]],  # p. 224
     "c.sorcerer.expert-sorcerer": [],  # p. 265: depends on the Sorcerous Origin
     "c.warlock.expert-warlock": [["hp.max", 1]],  # p. 276: Pact Boon options not applied
+}
+
+def gated(text):
+    head, *rest = text.split("§")
+    if rest and re.search(r"choice|[Cc]hoose|from the list below", head):
+        text = head
+    return re.sub(r"\s+", " ", text.replace("§", ""))
+
+GRANTS = {  # checked by hand
+    "c.bard.expert-bard": [["spells", 1]],  # p. 224, from any Spell List
+    "c.sorcerer.expert-sorcerer": [],  # p. 265: Awakening Event option only
+    "c.warlock.expert-warlock": [],  # p. 276: Pact Boon options only
+    "a.fiendborn.fiendish-magic": [["spells", 1, {"tags": ["Charmed", "Communication", "Ailment"], "note": "or your Fiendish Origin's tag"}]],  # p. 214
 }
 
 def add(id_, name, page, t, text="", **extra):
     it = {"n": name, "p": page, "t": t, **extra}
     e = EXTRA[id_] if id_ in EXTRA else effects(text)
+    g = GRANTS[id_] if id_ in GRANTS else [grant(m) for m in LEARN.finditer(gated(text))]
+    e = [x for x in e if not x[0].startswith("known.")] + [[f"known.{x[0]}", x[1]] for x in g]
     if e:
         it["e"] = e
+    if any(len(x) > 2 for x in g):
+        it["g"] = g
     items[id_] = it
     return id_
 
@@ -347,6 +396,22 @@ for name, tpage, fpage, spage, last in CLASSES:
     classes.append({"id": add(f"class.{key}", name, tpage, "class-entry"), "name": name, "key": key,
                     "martial": martial, "spellcaster": caster, "scaling": scaling, "levels": levels, "subclasses": subs})
 
+# Class Spell Lists (Spellcasting Path boxes, checked by hand). Martial classes
+# have none until they take the Spellcaster Path (p. 201: then they choose a
+# class's Spell List).
+SPELL_LISTS = {
+    "bard": {"schools": ["Enchantment"], "tags": ["Embolden", "Enfeeble", "Healing", "Illusion", "Sound"]},  # p. 222
+    "cleric": {"sources": ["Divine"]},  # p. 235
+    "druid": {"sources": ["Primal"]},  # p. 244
+    "sorcerer": {"choose": {"kind": "sources", "n": 1}},  # p. 263
+    "spellblade": {"tags": ["Weapon", "Ward"], "choose": {"kind": "schools", "n": 2}},  # p. 268
+    "warlock": {"choose": {"kind": "schools", "n": 3}},  # p. 274
+    "wizard": {"sources": ["Arcane"]},  # p. 280
+}
+for c in classes:
+    if c["key"] in SPELL_LISTS:
+        c["spellList"] = SPELL_LISTS[c["key"]]
+
 # Paragon subclass (p. 201) and Character Paths (p. 201).
 add("sub.paragon", "Paragon", 201, "subclass")
 for lvl in (2, 4, 6, 8):
@@ -395,7 +460,7 @@ for i, (k, t, pn) in enumerate(ml):
         mtype = t.replace(" Maneuvers", "")
     elif k == "H3" and mtype:
         nxt = [x[1] for x in ml[i + 1:i + 6]]
-        if any(x.startswith("• Cost") or x.startswith("Cost:") for x in nxt):
+        if any(x.startswith("• Cost") or x.startswith("Cost:") or "Martial Enhancements" in x for x in nxt):
             maneuvers.append(add(f"m.{slug(t)}", t, pn, "maneuver", school=mtype))
 
 # ---------------------------------------------------------------- spells
@@ -403,12 +468,24 @@ for i, (k, t, pn) in enumerate(ml):
 spells = []
 sl = pages(70, 160)
 for i, (k, t, pn) in enumerate(sl):
-    if k == "H3" and i + 1 < len(sl) and sl[i + 1][1].startswith("Source:"):
+    if k == "H3" and i + 1 < len(sl) and sl[i + 1][1].startswith(("Source:", "Spell List:")):
         src = sl[i + 1][1].split(":", 1)[1].strip()
         school = next((x[1].split(":", 1)[1].strip() for x in sl[i + 1:i + 4] if x[1].startswith("School:")), "")
+        tags = ""
+        for j in range(i + 1, i + 8):
+            if sl[j][1].startswith("Tags:"):
+                tags = sl[j][1].split(":", 1)[1]
+                for x in sl[j + 1:j + 3]:
+                    if x[1].startswith("Cost:") or ":" in x[1]:
+                        break
+                    tags += " " + x[1]
+                break
         sid = f"s.{slug(t)}"
+        if not school and t.startswith("Summon "):
+            school = "Conjuration"  # p. 68-69: Summon spells are listed under Conjuration
         if sid not in items:
-            spells.append(add(sid, t, pn, "spell", school=school, sources=src))
+            spells.append(add(sid, t, pn, "spell", school=school, sources=src,
+                              tags=[x.strip() for x in tags.split(",") if x.strip()]))
 
 pack = {
     "source": {"book": "DC20 Core Rules Beta 0.11"},
