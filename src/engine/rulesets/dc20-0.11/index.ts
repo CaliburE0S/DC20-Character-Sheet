@@ -13,6 +13,7 @@ import { deriveBudgets, deriveTrades, exhaustionPart, masteryLimit, TRADES_0_10 
 import { buildParts, classStep, type BuildRules, type Pack } from "../../build";
 import PACK from "./pack.json";
 import EQUIPMENT from "./equipment.json";
+import { help0_11 } from "./help";
 import type { EquipmentCatalog } from "../../equipment";
 
 // 0.11 presents Intelligence before Charisma (changelog p. 284).
@@ -159,6 +160,7 @@ export const dc20_0_11: Ruleset = {
   conditions: CONDITIONS_0_11,
   pack: PACK as unknown as Pack,
   equipment: EQUIPMENT as EquipmentCatalog,
+  help: help0_11,
   buildRules: BUILD_RULES,
   // subsystems/target/target.mjs (features branch): Heavy adds Tier, Brutal
   // adds 2 x Tier, a Critical adds Tier; a natural 1 misses.

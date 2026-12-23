@@ -81,7 +81,7 @@
 
 
 {#snippet tile(s: { key: string; label: string })}
-  <StatTile label={s.label} b={sheet.breakdown[s.key]} {editable} onoverride={(v) => setOverride(s.key, v)}
+  <StatTile label={s.label} help={rs.help?.(s.key)} b={sheet.breakdown[s.key]} {editable} onoverride={(v) => setOverride(s.key, v)}
     onroll={onroll && rollable(s.key) ? () => (s.key === "attack" ? attack(s.label, sheet.values[s.key], "") : roll(s.label + (s.key.startsWith("save.") ? " save" : ""), sheet.values[s.key], s.key)) : undefined} />
 {/snippet}
 
@@ -182,11 +182,23 @@
 
     {@render attacksBlock()}
 
+    {#if rs.help}
+      <details class="derived glossary">
+        <summary>What do these numbers mean?</summary>
+        <dl>
+          {#each [...rs.resources.map((r) => ({ key: r.key as string, label: r.label })), ...rs.layout.flatMap((g) => g.stats)].filter((x, i, all) => all.findIndex((y) => rs.help?.(y.key) === rs.help?.(x.key)) === i) as t (t.key)}
+            {@const h = rs.help(t.key)}
+            {#if h}<dt>{t.key.startsWith("save.") ? "Saves" : t.key.endsWith(".heavy") ? "Heavy" : t.key.endsWith(".brutal") ? "Brutal" : t.label}</dt><dd>{h}</dd>{/if}
+          {/each}
+        </dl>
+        <p class="muted small">Tap any number on the sheet to see this line and how the number is worked out.</p>
+      </details>
+    {/if}
     <details class="derived">
       <summary>Maximums and thresholds</summary>
       <div class="tiles">
         {#each stats("Resources") as s}
-          <StatTile label={s.label} b={sheet.breakdown[s.key]} {editable} onoverride={(v) => setOverride(s.key, v)} />
+          <StatTile label={s.label} help={rs.help?.(s.key)} b={sheet.breakdown[s.key]} {editable} onoverride={(v) => setOverride(s.key, v)} />
         {/each}
       </div>
       <div class="bases">
@@ -351,6 +363,9 @@
   .skillval { min-width: 44px; text-align: center; font-weight: 600; }
   .skillval.ov { color: var(--warn); }
   .passive { min-width: 26px; text-align: center; font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 4px; }
+  .glossary dl { display: grid; grid-template-columns: max-content 1fr; gap: 3px 10px; font-size: 12px; margin: 6px 0; }
+  .glossary dt { font-weight: 600; }
+  .glossary dd { margin: 0; color: var(--muted); }
   .starthere { border: 1px solid var(--accent); border-radius: 8px; padding: 8px 10px; margin: 8px 0; font-size: 12px; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
   .start { border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; margin: 8px 0; font-size: 12px; }
   .trades { margin-top: 12px; }

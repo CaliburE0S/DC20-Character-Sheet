@@ -75,6 +75,8 @@ export interface Ruleset {
   conditions: ConditionDef[];
   /** Compendium index for the character creator (names and numbers only). */
   pack?: Pack;
+  /** one-line explanation of a stat or resource, for new players */
+  help?: (key: string) => string | undefined;
   /** weapons, armor, shields and focuses from the rulebook's tables */
   equipment?: EquipmentCatalog;
   buildRules?: BuildRules;

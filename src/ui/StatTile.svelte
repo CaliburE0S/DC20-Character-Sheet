@@ -3,8 +3,9 @@
 
   // One derived number. Click to see how it was calculated and to set or
   // clear a manual override.
-  let { label, b, editable, onoverride, onroll }: {
+  let { label, b, editable, onoverride, onroll, help }: {
     label: string;
+    help?: string;
     b: Breakdown | undefined;
     editable: boolean;
     onoverride: (value: number | null) => void;
@@ -31,7 +32,7 @@
 
 {#if b}
   <div class="tile" bind:this={el} class:open class:overridden={b.override !== undefined} class:modded={b.parts.length > 0 || !!b.set}>
-    <button class="face" onclick={toggle}>
+    <button class="face" onclick={toggle} title={help ? `${help} Click to see how it's worked out.` : undefined}>
       <span class="val">{b.value}</span>
       <span class="lbl">{label}</span>
     </button>
@@ -39,6 +40,7 @@
     {#if open}
       <div class="pop" class:right={alignRight}>
         <div class="head"><b>{label}</b><button class="x" title="Close" onclick={close}>×</button></div>
+        {#if help}<div class="help">{help}</div>{/if}
         {#if b.steps?.length}
           {#if b.note}<div class="muted">{b.note[0].toUpperCase() + b.note.slice(1)}:</div>{/if}
           {#each b.steps as s, i}<div class="line"><span>{s.label}</span><span>{!b.note && i > 0 ? fmt(s.value) : s.value}</span></div>{/each}
@@ -64,6 +66,7 @@
 {/if}
 
 <style>
+  .help { font-size: 11px; color: var(--muted); margin: 2px 0 6px; line-height: 1.35; }
   .tile { position: relative; }
   .face { width: 100%; display: flex; flex-direction: column; align-items: center; padding: 6px 4px; gap: 2px; }
   .val { font-size: 18px; font-weight: 600; }
