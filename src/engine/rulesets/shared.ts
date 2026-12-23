@@ -3,6 +3,8 @@
 // ruleset's own folder.
 import { sum, type Calc } from "../calc";
 import type { Character } from "../character";
+import type { Ruleset } from "../ruleset";
+import { budgets, type BuildRules } from "../build";
 
 export type Part = { label: string; value: number };
 
@@ -80,3 +82,16 @@ export const TRADES_0_10 = [
   { key: "wea", label: "Weaving", attributes: ["agi"] },
   { key: "veh", label: "Vehicles", attributes: ["int", "agi", "mig"] },
 ];
+
+/** Creator point budgets as stats (`points.<kind>.left`, with the max as steps). */
+export function deriveBudgets(c: Character, calc: Calc, rs: Ruleset, rules: BuildRules, int: number, warnings: string[]) {
+  if (!c.build) return;
+  const b = budgets(c, rs, rules, int);
+  if (!b) return;
+  const NAMES: Record<string, string> = { attr: "Attribute", skill: "Skill", trade: "Trade", ancestry: "Ancestry", maneuvers: "Maneuver", spells: "Spell", talents: "Talent", techniques: "Technique" };
+  for (const [k, v] of Object.entries(b)) {
+    calc.stat(`points.${k}.max`, sum(...v.maxParts));
+    calc.stat(`points.${k}.left`, sum({ label: "Available", value: v.max }, { label: "Spent", value: -v.spent }));
+    if (v.spent > v.max && (v.max > 0 || k !== "techniques")) warnings.push(`${v.spent - v.max} more ${NAMES[k]} point${v.spent - v.max > 1 ? "s" : ""} spent than available.`);
+  }
+}

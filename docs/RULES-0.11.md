@@ -31,7 +31,7 @@ rulebook PDF is kept privately by the GM; no rules text is in this repo.
 | 7 | Critical hit | +2 damage | +Tier damage | p. 38 |
 | 8 | Skills | 12 skills | 9: Animal → trade Animal Handling; Medicine, Trickery removed | p. 13-15 |
 | 9 | Trades | Glassblower | Glassblowing; + Animal Handling (CHA) | p. 15-19 |
-| 10 | Passive skills | none | 10 + skill bonus | p. 26 |
+| 10 | Passive skills | none | 10 + skill bonus | p. 27 |
 | 11 | Movement | Speed 5, Jump = AGI (min 1) | same, + Starting Movement = 2 + AGI | p. 50, 153 |
 | 12 | Spend limits | Mana = CM | Mana and Stamina = CM | p. 42-43 |
 | 13 | Initiative | AGI + CM | no roll: PCs act first unless half or more are Surprised | p. 148 |
@@ -56,3 +56,17 @@ Dazed covers CHA/INT/Spell Checks, Stunned is only −X AP, Blinded works
 through the Unseen rules, Doomed ends on a Long Rest, and Unconscious gives
 auto-hit crits only within 1 Space. Bleeding/Burning are treated with
 Survival.
+
+## Character creator
+
+`rulesets/dc20-0.11/pack.json` is built from the rulebook PDF with
+`python3 scripts/build-pack-0.11.py <pdf> src/engine/rulesets/dc20-0.11/pack.json`
+(needs pdfplumber). It holds names, page numbers and numbers only: the 13
+class tables (levels 1-10), class and subclass features by level, Paragon
+and the Martial/Spellcaster Paths (p. 201), 15 ancestries and their trait
+costs (the 5 beast ancestries share the general Beast traits), 65 talents,
+30 maneuvers and 157 spells. Numbers are read from fixed phrases ("Your HP
+maximum increases by 1"); features whose numbers depend on an option
+(Divine Domain, Favored Terrain, Spellblade Disciplines, Sorcerous Origins,
+Pact Boons, Runes) are not applied. Hand-checked exceptions are in `EXTRA`
+and `CHOICES` in the script. Tests: `tests/build-0.11.test.ts`.

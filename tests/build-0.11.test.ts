@@ -1,0 +1,103 @@
+import { describe, expect, it } from "vitest";
+import { computeSheet } from "../src/engine";
+import { createCharacter, type Character } from "../src/engine/character";
+import { grantedFeatures, levelGains } from "../src/engine/build";
+import { dc20_0_11 } from "../src/engine/rulesets/dc20-0.11";
+
+// Worked examples for the 0.11 creator, from the rulebook class tables (p. 222-283).
+const pack = dc20_0_11.pack!;
+const cls = (name: string) => pack.classes.find((c) => c.name === name)!;
+const anc = (name: string) => pack.ancestries.find((a) => a.name === name)!;
+function hero(patch: Partial<Character> = {}, build: Partial<NonNullable<Character["build"]>> = {}): Character {
+  return {
+    ...createCharacter(),
+    level: 1,
+    attributes: { mig: 2, agi: 1, int: 0, cha: -1 },
+    build: { class: cls("Berserker").id, traits: [], picks: [], ...build },
+    ...patch,
+  };
+}
+const v = (c: Character) => computeSheet(c).values;
+
+describe("0.11 creator data", () => {
+  it("has the 13 classes and 15 ancestries of the rulebook", () => {
+    expect(pack.classes.map((c) => c.name)).toContain("Berserker");
+    expect(pack.classes.map((c) => c.name)).not.toContain("Barbarian");
+    expect(pack.classes).toHaveLength(13);
+    expect(pack.ancestries.map((a) => a.name)).toEqual(expect.arrayContaining(["Furborn", "Featherborn", "Finborn", "Scaleborn", "Chitinborn"]));
+    expect(pack.source.book).toMatch(/0\.11/);
+    for (const it of Object.values(pack.items)) expect(it.p).toBeGreaterThan(0);
+  });
+
+  it("class tables: HP, Stamina/Mana and known counts for levels 1 to 10", () => {
+    expect(cls("Berserker").scaling.hp).toEqual([9, 1, 2, 1, 2, 1, 2, 1, 2, 2]);
+    expect(cls("Wizard").scaling.mp).toEqual([6, 0, 3, 0, 3, 0, 3, 0, 3, 3]);
+    expect(cls("Wizard").scaling.spells).toEqual([4, 0, 1, 0, 1, 0, 1, 0, 1, 1]);
+    expect(cls("Spellblade").scaling.hp).toEqual([8, 1, 1, 1, 2, 1, 1, 1, 2, 1]);
+    expect(cls("Spellblade").scaling.sp).toEqual([1, 0, 0, 0, 1, 0, 0, 0, 1, 0]);
+    for (const c of pack.classes) {
+      expect(c.scaling.skill).toEqual([4, 0, 1, 0, 2, 1, 0, 1, 0, 2]);
+      expect(c.scaling.trade).toEqual([3, 0, 1, 0, 1, 0, 0, 1, 0, 1]);
+      expect(c.scaling.attr).toEqual([0, 0, 1, 0, 1, 0, 0, 1, 0, 1]);
+    }
+  });
+});
+
+describe("0.11 creator math", () => {
+  it("level 1 Berserker: class HP + Might + Primal Strength, AD without armor", () => {
+    const x = v(hero());
+    expect(x["hp.max"]).toBe(9 + 2 + 3);
+    expect(x["sp.max"]).toBe(2);
+    expect(x.ad).toBe(8 + 1 + 2 - 1 + 2);
+    expect(x.speed).toBe(6);
+    expect(x.jump).toBe(2);
+  });
+
+  it("points at level 1 and level 5", () => {
+    const one = v(hero());
+    expect(one["points.attr.max"]).toBe(12);
+    expect(one["points.skill.max"]).toBe(4); // 4 + INT 0
+    expect(one["points.trade.max"]).toBe(3);
+    expect(one["points.ancestry.max"]).toBe(5);
+    expect(one["points.talents.max"]).toBe(0);
+    const five = v(hero({ level: 5, attributes: { mig: 2, agi: 1, int: 2, cha: -1 } }));
+    expect(five["points.attr.max"]).toBe(14);
+    expect(five["points.skill.max"]).toBe(4 + 1 + 2 + 2);
+    expect(five["points.trade.max"]).toBe(5);
+    expect(five["points.ancestry.max"]).toBe(7);
+    expect(five["points.talents.max"]).toBe(2);
+    expect(five["points.maneuvers.max"]).toBe(4);
+  });
+
+  it("Path Progression and subclass features", () => {
+    const c = hero({ level: 7 }, { picks: ["path.martial.2", "path.spellcaster.4", "sub.berserker.elemental-fury"] });
+    const x = v(c);
+    expect(x["sp.max"]).toBe(2 + 1 + 1 + 1 + 1); // table to 7 + Martial Path
+    expect(x["mp.max"]).toBe(3);
+    expect(x["points.spells.max"]).toBe(1);
+    const names = grantedFeatures(c, dc20_0_11).map((id) => pack.items[id].n);
+    expect(names).toEqual(expect.arrayContaining(["Rage", "Expert Berserker", "Raging Elements", "Expert Elemental Fury"]));
+    expect(names).not.toContain("Master Elemental Fury");
+    expect(levelGains(c, dc20_0_11, dc20_0_11.buildRules!, 10)!.features.map((id) => pack.items[id].n)).toContain("Master Elemental Fury");
+  });
+
+  it("ancestry traits change numbers and cost points", () => {
+    const elf = anc("Elf");
+    const quick = elf.traits.find((t) => pack.items[t.id].n === "Quick")!;
+    const x = v(hero({}, { ancestry: elf.id, traits: [quick.id] }));
+    expect(x.speed).toBe(6 + 2);
+    expect(x.startingMovement).toBe(2 + 1 + 2);
+    expect(x["points.ancestry.left"]).toBe(4);
+    const human = anc("Human");
+    const inc = human.traits.find((t) => pack.items[t.id].n === "Attribute Increase")!;
+    expect(v(hero({}, { ancestry: human.id, traits: [inc.id] }))["points.attr.max"]).toBe(13);
+  });
+
+  it("only general talents and the class's own are offered", () => {
+    const berserker = pack.talents.filter((id) => !pack.items[id].src || pack.items[id].src === "berserker").map((id) => pack.items[id].n);
+    expect(berserker).toContain("Healthy");
+    expect(berserker).toContain("Empowered Rage");
+    expect(berserker).not.toContain("Twinned Spell");
+    expect(v(hero({ level: 6 }, { picks: ["t.general.healthy"] }))["hp.max"]).toBe(9 + 1 + 2 + 1 + 2 + 1 + 2 + 3 + 1 + 6);
+  });
+});

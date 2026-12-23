@@ -1,0 +1,424 @@
+#!/usr/bin/env python3
+"""Build the DC20 0.11 creator index from the Core Rules Beta 0.11 PDF.
+
+    python3 scripts/build-pack-0.11.py <DC20_Core_Rules_Beta_0_11.pdf> src/engine/rulesets/dc20-0.11/pack.json
+
+Needs pdfplumber. Writes only names, ids, numbers and page numbers: no rules
+text leaves the PDF. Numeric effects (HP, PD, Speed, points, ...) are read
+from fixed phrases in a feature's text ("Your HP maximum increases by 1") so
+that they can be shown and checked in the sheet's breakdowns.
+"""
+import json
+import re
+import sys
+
+import pdfplumber
+
+PDF, OUT = sys.argv[1], sys.argv[2]
+pdf = pdfplumber.open(PDF)
+
+# ---------------------------------------------------------------- page stream
+
+def kind(w):
+    f, s = w["fontname"], w["size"]
+    if "Griffon" in f and "Light" not in f:
+        return "H%d" % (3 if s < 15 and "Semibold" not in f else (2 if s < 20 else 1))
+    if "Griffon-Light" in f:
+        return "SUB"
+    if "Sans" in f:
+        return "TIP"
+    if "Bold" in f:
+        return "B"
+    if "Italic" in f:
+        return "I"
+    return "T"
+
+SMALL = {"of", "the", "and", "a", "an", "to", "in", "on", "for", "or", "from", "with", "by"}
+
+def title(t):
+    out = []
+    for i, w in enumerate(t.lower().split()):
+        if i and w in SMALL:
+            out.append(w)
+        elif w.startswith("("):
+            out.append("(" + w[1:2].upper() + w[2:])
+        else:
+            out.append(w[:1].upper() + w[1:])
+    return " ".join(out)
+
+def stream(pn):
+    """(kind, text, page) lines of one page, left column then right column."""
+    p = pdf.pages[pn - 1]
+    out = []
+    for x0, x1 in ((0, p.width / 2), (p.width / 2, p.width)):
+        c = p.crop((x0, 0, x1, p.height - 40))
+        words = c.extract_words(extra_attrs=["fontname", "size"], x_tolerance=1.5)
+        lines = []
+        for w in sorted(words, key=lambda w: (round(w["top"]), w["x0"])):
+            hd = kind(w).startswith("H")
+            for L in lines[::-1][:3]:
+                if abs(L["top"] - w["top"]) < (6 if hd else 2.5) and L["h"] == hd:
+                    L["w"].append(w)
+                    break
+            else:
+                lines.append({"top": w["top"], "h": hd, "w": [w]})
+        lines.sort(key=lambda L: L["top"])
+        for L in lines:
+            ws = sorted(L["w"], key=lambda w: w["x0"])
+            txt, prev = "", None
+            for w in ws:
+                if prev is not None and w["x0"] - prev["x1"] > 1.2:
+                    txt += " "
+                txt += w["text"]
+                prev = w
+            k = min((kind(w) for w in ws), key=lambda k: int(k[1])) if L["h"] else kind(ws[0])
+            if L["h"]:
+                txt = title(txt)
+            if out and L["h"] and out[-1][0] == k and (out[-1][1].count("(") > out[-1][1].count(")") or out[-1][1].endswith(("of", "-")) or txt.startswith("(")):
+                out[-1] = (k, out[-1][1] + " " + txt, pn)  # heading wrapped onto two lines
+                continue
+            out.append((k, txt, pn))
+    return out
+
+def pages(a, b):
+    out = []
+    for pn in range(a, b + 1):
+        out += stream(pn)
+    return out
+
+def slug(s):
+    return re.sub(r"[^a-z0-9]+", "-", s.lower().replace("’", "")).strip("-")
+
+# ---------------------------------------------------------------- effects
+
+NUM = r"(\d+)"
+START = r"(?:^|(?<=[.:•] )|(?<=^• ))"
+RULES = [
+    (START + r"Your HP maximum increases by " + NUM, ["hp.max"], 1),
+    (START + r"Your HP maximum decreases by " + NUM, ["hp.max"], -1),
+    (START + r"Your SP maximum increases by " + NUM, ["sp.max"], 1),
+    (START + r"Your MP maximum increases by " + NUM, ["mp.max"], 1),
+    (START + r"You gain " + NUM + r" maximum Stamina Points?", ["sp.max"], 1),
+    (START + r"You gain " + NUM + r" maximum Mana Points", ["mp.max"], 1),
+    (START + r"You gain " + NUM + r" maximum Health Points?", ["hp.max"], 1),
+    (START + r"Your PD increases by " + NUM, ["pd"], 1),
+    (START + r"Your AD increases by " + NUM, ["ad"], 1),
+    (START + r"Your PD decreases by " + NUM, ["pd"], -1),
+    (START + r"Your AD decreases by " + NUM, ["ad"], -1),
+    (START + r"Your AD and PD both decrease by " + NUM, ["ad", "pd"], -1),
+    (START + r"Your PD and AD both increase by " + NUM, ["ad", "pd"], 1),
+    (START + r"Your Speed and Starting Movement both increase by " + NUM, ["speed", "startingMovement"], 1),
+    (START + r"Your Speed increases by " + NUM, ["speed"], 1),
+    (START + r"Your Speed decreases by " + NUM, ["speed"], -1),
+    (START + r"You gain \+" + NUM + r" Speed and Jump Distance", ["speed", "jump"], 1),
+    (START + r"Your Jump Distance increases by " + NUM, ["jump"], 1),
+    (START + r"You gain " + NUM + r" Skill Points?", ["points.skill"], 1),
+    (START + r"You gain " + NUM + r" Trade Points?", ["points.trade"], 1),
+    (START + r"You gain " + NUM + r" Attribute Points?", ["points.attr"], 1),
+    (START + r"You learn " + NUM + r" (?:additional )?(?:of the following )?Maneuvers?", ["known.maneuvers"], 1),
+    (START + r"(?:Maneuvers(?: Known)?: )?You learn " + NUM + r" (?:additional )?Maneuvers?", ["known.maneuvers"], 1),
+    (START + r"You learn " + NUM + r" (?:additional )?(?:of the following )?Spells?", ["known.spells"], 1),
+    (START + r"You decrease your (Might|Agility|Intelligence|Charisma) by " + NUM, None, -1),
+]
+ATTR = {"Might": "attr.mig", "Agility": "attr.agi", "Intelligence": "attr.int", "Charisma": "attr.cha"}
+
+def effects(text):
+    out = []
+    # "§" marks a small heading. When the text before the first one offers a
+    # choice, what follows are options to pick from: their numbers don't apply.
+    head, *rest = text.split("§")
+    if rest and re.search(r"choice|[Cc]hoose|from the list below", head):
+        text = head
+    t = re.sub(r"\s+", " ", text.replace("§", ""))
+    m = re.search(r"While you aren[’']t wearing Armor, you gain \+(\d+) (AD|PD)", t)
+    if m:
+        out.append([m.group(2).lower(), int(m.group(1)), "noArmor"])
+    for pat, targets, sign in RULES:
+        for m in re.finditer(pat, t, flags=re.M):
+            if targets is None:
+                out.append([ATTR[m.group(1)], sign * int(m.group(2))])
+            else:
+                for tg in targets:
+                    out.append([tg, sign * int(m.group(1))])
+    # one phrase can match two rules (maneuvers); keep each target once per amount
+    seen, uniq = set(), []
+    for e in out:
+        k = tuple(e)
+        if k not in seen:
+            seen.add(k)
+            uniq.append(e)
+    return uniq
+
+items = {}
+
+# Checked by hand: numbers stated without one of the phrases above, and
+# expert features whose numbers belong to options picked earlier.
+EXTRA = {
+    "a.human.attribute-increase": [["points.attr", 1]],
+    "a.human.attribute-decrease": [["points.attr", -1]],
+    "c.bard.expert-bard": [["points.skill", 2], ["known.spells", 1]],  # p. 224
+    "c.sorcerer.expert-sorcerer": [],  # p. 265: depends on the Sorcerous Origin
+    "c.warlock.expert-warlock": [["hp.max", 1]],  # p. 276: Pact Boon options not applied
+}
+
+def add(id_, name, page, t, text="", **extra):
+    it = {"n": name, "p": page, "t": t, **extra}
+    e = EXTRA[id_] if id_ in EXTRA else effects(text)
+    if e:
+        it["e"] = e
+    items[id_] = it
+    return id_
+
+# ---------------------------------------------------------------- ancestries
+
+ANCESTRIES = [("Human", 209), ("Elf", 209), ("Dwarf", 210), ("Halfling", 211), ("Gnome", 212), ("Orc", 212),
+              ("Dragonborn", 213), ("Giantborn", 213), ("Angelborn", 214), ("Fiendborn", 214)]
+BEASTS = ["Furborn", "Featherborn", "Finborn", "Scaleborn", "Chitinborn"]
+TRAIT = re.compile(r"^\((-?\d+)\) ([^:]+):\s*(.*)")
+
+def traits_of(lines):
+    """Split a run of lines into (cost, name, text, page) traits."""
+    out, cur = [], None
+    for k, t, pn in lines:
+        m = TRAIT.match(t) if k == "B" else None
+        if m:
+            cur = [int(m.group(1)), m.group(2).strip(), m.group(3), pn]
+            out.append(cur)
+        elif k.startswith("H"):
+            cur = None
+        elif cur and k in ("T", "B", "I"):
+            cur[2] += " " + t
+    return out
+
+anc_lines = pages(209, 219)
+names = {n.lower(): n for n, _ in ANCESTRIES} | {n.lower(): n for n in BEASTS} | {"general beast traits": "Beastborn"}
+sections, cur = {}, None
+for k, t, pn in anc_lines:
+    key = t.lower()
+    if k in ("H1", "H2", "H3") and key in names:
+        cur = names[key]
+        sections.setdefault(cur, [])
+        continue
+    if k in ("H1", "H2") and key in ("beastborn", "beast ancestries"):
+        cur = None
+        continue
+    if cur:
+        sections[cur].append((k, t, pn))
+
+ancestries = []
+general_beast = []
+for cost, name, text, pn in traits_of(sections.get("Beastborn", [])):
+    general_beast.append({"id": add(f"a.beast.{slug(name)}", name, pn, "trait", text), "cost": cost, "mandatory": False})
+for name in [n for n, _ in ANCESTRIES] + BEASTS:
+    traits = [] if name not in BEASTS else list(general_beast)
+    for cost, tname, text, pn in traits_of(sections.get(name, [])):
+        tid = f"a.{slug(name)}.{slug(tname)}"
+        while tid in items:
+            tid += "-2"
+        traits.append({"id": add(tid, tname, pn, "trait", text), "cost": cost, "mandatory": False})
+    page = next((p for n, p in ANCESTRIES if n == name), None) or next((pn for k, t, pn in anc_lines if t.lower() == name.lower()), 215)
+    ancestries.append({"id": add(f"anc.{slug(name)}", name, page, "ancestry"), "name": name, "points": 0, "traits": traits})
+
+# ---------------------------------------------------------------- classes
+
+CLASSES = [  # name, table page, features first page, subclasses page, last page
+    ("Bard", 222, 223, 225, 225), ("Berserker", 226, 227, 229, 230), ("Champion", 231, 232, 233, 234),
+    ("Cleric", 235, 236, 239, 239), ("Commander", 240, 241, 243, 243), ("Druid", 244, 245, 248, 248),
+    ("Hunter", 249, 250, 252, 254), ("Monk", 255, 256, 258, 258), ("Rogue", 259, 260, 262, 262),
+    ("Sorcerer", 263, 264, 266, 266), ("Spellblade", 267, 268, 271, 273), ("Warlock", 274, 275, 278, 279),
+    ("Wizard", 280, 281, 283, 284),
+]
+COLS = {"Health": "hp", "Attribute": "attr", "Skill": "skill", "Trade": "trade", "Stamina": "sp",
+        "Maneuvers": "maneuvers", "Mana": "mp", "Spells": "spells"}
+
+def class_table(pn):
+    p = pdf.pages[pn - 1]
+    ws = p.extract_words()
+    char = next(w for w in ws if w["text"] == "Char")
+    hdr = [w for w in ws if abs(w["top"] - char["top"]) < 2 and w["text"] in COLS]
+    feat = next(w for w in ws if abs(w["top"] - char["top"]) < 2 and w["text"] == "Features")
+    cols = sorted(hdr, key=lambda w: w["x0"])
+    out = {v: [0] * 10 for v in COLS.values()}
+    rows = [w for w in ws if w["top"] > char["top"] + 15 and w["x0"] < cols[0]["x0"] - 5 and re.fullmatch(r"\d+", w["text"])]
+    seen = set()
+    for r in rows:
+        lvl = int(r["text"])
+        if not 1 <= lvl <= 10 or lvl in seen:
+            continue
+        seen.add(lvl)
+        cells = [w for w in ws if abs(w["top"] - r["top"]) < 3 and cols[0]["x0"] - 8 <= w["x0"] < feat["x0"] - 4]
+        for w in cells:
+            m = re.match(r"^\+?(\d+)", w["text"])
+            if not m:
+                continue
+            col = min(cols, key=lambda c: abs(c["x0"] - w["x0"]) if c["x0"] - 12 <= w["x0"] else 999)
+            key = COLS[col["text"]]
+            if out[key][lvl - 1] == 0:
+                out[key][lvl - 1] = int(m.group(1))
+    if len(seen) != 10:
+        raise SystemExit(f"class table on p. {pn}: found levels {sorted(seen)}")
+    return out, [COLS[c["text"]] for c in cols]
+
+# Features whose numbers depend on options the player picks (the sheet can't
+# know which), so none of their numbers are applied automatically.
+CHOICES = {"c.spellblade.spellblade-disciplines", "t.sorcerer.sorcerous-origin-expansion"}
+GENERIC = {"talent", "path progression", "subclass", "ancestry points", "level 7 subclass expert feature",
+           "subclass expert feature", "level 10 subclass master feature"}
+LEVEL = re.compile(r"^Level (\d+)\b", re.I)
+SUBLEVEL = re.compile(r"\(Level (\d+)\)\s*$", re.I)
+
+def heading_items(lines):
+    """H3 headings with the text below them, until the next heading."""
+    out, cur = [], None
+    for k, t, pn in lines:
+        if k == "H3":
+            cur = [t, "", pn]
+            out.append(cur)
+        elif k.startswith("H"):
+            cur = None
+        elif cur and k in ("T", "B", "I"):
+            cur[1] += t + "\n"
+    return out
+
+classes = []
+for name, tpage, fpage, spage, last in CLASSES:
+    scaling, colkeys = class_table(tpage)
+    key = slug(name)
+    martial = "maneuvers" in colkeys
+    caster = "spells" in colkeys
+    lines = pages(fpage, spage)
+    # Class features by level, up to the Subclasses heading.
+    feats, level = {}, None
+    sub_at = next((i for i, (k, t, pn) in enumerate(lines) if k in ("H1", "H2") and t.lower() == "subclasses" and pn >= spage - 1), len(lines))
+    for k, t, pn in lines[:sub_at]:
+        if k == "H2" and LEVEL.match(t):
+            level = int(LEVEL.match(t).group(1))
+        elif level and k == "H3":
+            feats.setdefault(level, []).append([t, "", pn])
+        elif level in (5, 9) and not feats.get(level) and k in ("T", "B"):
+            # p. 270: the Spellblade's Level 9 feature has no name heading
+            feats[level] = [[f"{'Expert' if level == 5 else 'Master'} {name}", t + "\n", pn]]
+        elif level and feats.get(level) and k in ("T", "B", "I", "SUB"):
+            feats[level][-1][1] += ("§" if k == "SUB" else t) + "\n"
+    # Subclasses: H2 names, H3 features "(Level N)".
+    sublines = lines[sub_at:] + (pages(spage + 1, last) if last > spage else [])
+    subclasses, cur = [], None
+    for k, t, pn in sublines:
+        if k in ("H1", "H2") and t.lower() not in ("subclasses",) and not LEVEL.match(t):
+            cur = {"id": add(f"sub.{key}.{slug(t)}", t, pn, "subclass", src=key), "name": t, "features": {}}
+            subclasses.append(cur)
+        elif cur and k == "H3":
+            m = SUBLEVEL.search(t)
+            lvl = int(m.group(1)) if m else (max(cur["features"]) if cur["features"] else 3)
+            fname = SUBLEVEL.sub("", t).strip()
+            cur["features"].setdefault(lvl, []).append([fname, "", pn])
+        elif cur and cur["features"] and k in ("T", "B", "I", "SUB"):
+            lst = cur["features"][max(cur["features"])]
+            lst[-1][1] += ("§" if k == "SUB" else t) + "\n"
+    levels = []
+    for lvl in range(1, 11):
+        granted = []
+        for fname, text, pn in feats.get(lvl, []):
+            if fname.lower() in GENERIC:
+                continue
+            fid = f"c.{key}.{slug(fname)}"
+            while fid in items:
+                fid += "-2"
+            granted.append(add(fid, fname, pn, "class", "" if fid in CHOICES else text, src=key))
+        if granted:
+            levels.append({"level": lvl, "name": "Class Features", "choose": 0, "talent": False, "items": granted})
+        if lvl == 3:
+            levels.append({"level": 3, "name": "Subclass", "choose": 1, "talent": False, "items": [s["id"] for s in subclasses] + ["sub.paragon"]})
+        if lvl in (2, 4, 6, 8):
+            levels.append({"level": lvl, "name": "Path Progression", "choose": 1, "talent": False,
+                           "items": [f"path.martial.{lvl}", f"path.spellcaster.{lvl}"]})
+    subs = []
+    for s in subclasses:
+        fl = []
+        for lvl, lst in sorted(s["features"].items()):
+            ids = []
+            for fname, text, pn in lst:
+                fid = f"sf.{key}.{slug(s['name'])}.{slug(fname)}"
+                while fid in items:
+                    fid += "-2"
+                ids.append(add(fid, fname, pn, "subclass-feature", text, src=key))
+            fl.append({"level": lvl, "items": ids})
+        subs.append({"id": s["id"], "features": fl})
+    classes.append({"id": add(f"class.{key}", name, tpage, "class-entry"), "name": name, "key": key,
+                    "martial": martial, "spellcaster": caster, "scaling": scaling, "levels": levels, "subclasses": subs})
+
+# Paragon subclass (p. 201) and Character Paths (p. 201).
+add("sub.paragon", "Paragon", 201, "subclass")
+for lvl in (2, 4, 6, 8):
+    add(f"path.martial.{lvl}", "Martial Path", 201, "path",
+        "Stamina Points: You gain 1 maximum Stamina Point.\nManeuvers: You learn 1 Maneuver.\nHealth Points: You gain 1 maximum Health Point.")
+    add(f"path.spellcaster.{lvl}", "Spellcaster Path", 201, "path",
+        "Mana Points: You gain 3 maximum Mana Points.\nSpells Known: You learn 1 Spell.")
+paragon = {"id": "sub.paragon", "features": [
+    {"level": 3, "items": [add("sf.paragon.adept", "Adept Paragon", 201, "subclass-feature"),
+                           add("sf.paragon.jack", "Jack of One Trade", 201, "subclass-feature", "You gain 1 Trade Point.")]},
+    {"level": 7, "items": [add("sf.paragon.expert", "Expert Paragon", 201, "subclass-feature")]},
+    {"level": 10, "items": [add("sf.paragon.master", "Master Paragon", 201, "subclass-feature")]},
+]}
+for c in classes:
+    c["subclasses"].append(paragon)
+
+# ---------------------------------------------------------------- talents
+
+talents = []
+tl = pages(191, 200)
+group = None
+for k, t, pn in tl:
+    low = t.lower()
+    if k in ("H1", "H2"):
+        if low == "general talents":
+            group = "general"
+        elif low in (c[0].lower() for c in CLASSES):
+            group = slug(t)
+        elif low in ("talents", "class talents", "talent requirements"):
+            continue
+        continue
+    if k == "H3" and group:
+        tid = f"t.{group}.{slug(t)}"
+        talents.append([tid, t, "", pn, group])
+    elif talents and k in ("T", "B"):  # italic lines are requirements
+        talents[-1][2] += t + "\n"
+for tid, name, text, pn, group in talents:
+    add(tid, name, pn, "talent", "" if tid in CHOICES else text, **({} if group == "general" else {"src": group}))
+
+# ---------------------------------------------------------------- maneuvers
+
+maneuvers, mtype = [], None
+ml = pages(52, 60)
+for i, (k, t, pn) in enumerate(ml):
+    if k == "H2" and t.endswith("Maneuvers"):
+        mtype = t.replace(" Maneuvers", "")
+    elif k == "H3" and mtype:
+        nxt = [x[1] for x in ml[i + 1:i + 6]]
+        if any(x.startswith("• Cost") or x.startswith("Cost:") for x in nxt):
+            maneuvers.append(add(f"m.{slug(t)}", t, pn, "maneuver", school=mtype))
+
+# ---------------------------------------------------------------- spells
+
+spells = []
+sl = pages(70, 160)
+for i, (k, t, pn) in enumerate(sl):
+    if k == "H3" and i + 1 < len(sl) and sl[i + 1][1].startswith("Source:"):
+        src = sl[i + 1][1].split(":", 1)[1].strip()
+        school = next((x[1].split(":", 1)[1].strip() for x in sl[i + 1:i + 4] if x[1].startswith("School:")), "")
+        sid = f"s.{slug(t)}"
+        if sid not in items:
+            spells.append(add(sid, t, pn, "spell", school=school, sources=src))
+
+pack = {
+    "source": {"book": "DC20 Core Rules Beta 0.11"},
+    "classes": classes,
+    "ancestries": ancestries,
+    "talents": [t[0] for t in talents],
+    "maneuvers": maneuvers,
+    "techniques": [],
+    "spells": spells,
+    "items": items,
+}
+json.dump(pack, open(OUT, "w"), separators=(",", ":"), ensure_ascii=False)
+print(f"{len(classes)} classes, {len(ancestries)} ancestries, {len(talents)} talents, {len(maneuvers)} maneuvers, {len(spells)} spells, {len(items)} items")

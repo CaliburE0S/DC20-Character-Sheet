@@ -13,10 +13,10 @@
 import type { Ruleset } from "../../ruleset";
 import { CONDITIONS_0_10 } from "./conditions";
 import PACK from "./pack.json";
-import { budgets, buildParts, classStep, type BuildRules, type Pack } from "../../build";
+import { buildParts, classStep, type BuildRules, type Pack } from "../../build";
 import { cantMove, conditionParts } from "../../conditions";
 import { highest, noted, sum, type Part } from "../../calc";
-import { deriveTrades, exhaustionPart, masteryLimit, TRADES_0_10 } from "../shared";
+import { deriveTrades, exhaustionPart, masteryLimit, TRADES_0_10, deriveBudgets } from "../shared";
 
 const ATTRS = [
   { key: "mig", label: "Might" },
@@ -206,7 +206,7 @@ export const dc20_0_10_5: Ruleset = {
     if (stop) speedParts.push({ label: `${stop}: can't move`, value: -5 - speedParts.reduce((t, p) => t + p.value, 0) });
     calc.stat("speed", sum({ label: "Base", value: 5 }), speedParts);
     calc.stat("jump", noted(Math.max(attr("agi"), 1), "Agility, at least 1", A("agi")), buildParts(c, dc20_0_10_5, "jump"));
-    deriveBudgets(c, calc, attr("int"), warnings);
+    deriveBudgets(c, calc, dc20_0_10_5, BUILD_RULES, attr("int"), warnings);
 
     // Skills: attribute + 2 x mastery. Mastery cap rises every 5 levels.
     const limit = Math.min(masteryLimit(level), MAX_MASTERY);
@@ -219,16 +219,3 @@ export const dc20_0_10_5: Ruleset = {
     return warnings;
   },
 };
-
-/** Creator point budgets as stats (`points.<kind>.left`, with the max as steps). */
-function deriveBudgets(c: Parameters<Ruleset["derive"]>[0], calc: Parameters<Ruleset["derive"]>[1], int: number, warnings: string[]) {
-  if (!c.build) return;
-  const b = budgets(c, dc20_0_10_5, BUILD_RULES, int);
-  if (!b) return;
-  const NAMES: Record<string, string> = { attr: "Attribute", skill: "Skill", trade: "Trade", ancestry: "Ancestry", maneuvers: "Maneuver", spells: "Spell", talents: "Talent", techniques: "Technique" };
-  for (const [k, v] of Object.entries(b)) {
-    calc.stat(`points.${k}.max`, sum(...v.maxParts));
-    calc.stat(`points.${k}.left`, sum({ label: "Available", value: v.max }, { label: "Spent", value: -v.spent }));
-    if (v.spent > v.max && (v.max > 0 || k !== "techniques")) warnings.push(`${v.spent - v.max} more ${NAMES[k]} point${v.spent - v.max > 1 ? "s" : ""} spent than available.`);
-  }
-}

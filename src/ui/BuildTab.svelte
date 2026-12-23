@@ -1,9 +1,10 @@
 <script lang="ts">
   // Character creator and level up. All numbers come from the ruleset's
-  // compendium index; rules text loads on demand from dc20rpg.
+  // compendium index; rules text loads on demand from dc20rpg, or (0.11)
+  // each item shows its rulebook page.
   import type { ComputedSheet } from "../engine";
   import type { Character } from "../engine/character";
-  import { activeTraits, buildAncestry, buildClass, emptyBuild, grantedFeatures, levelGains, type Build } from "../engine/build";
+  import { activeTraits, buildAncestry, buildClass, emptyBuild, grantedFeatures, levelGains, subclassFeatures, type Build } from "../engine/build";
   import RulesText from "./RulesText.svelte";
 
   let { character, sheet, editable, onchange, ongo }: {
@@ -63,12 +64,14 @@
 
   // Pickers: talents, maneuvers, techniques, spells.
   const LISTS = $derived([
-    { key: "talents", label: "Talents", ids: [...pack.talents, ...Object.entries(pack.items).filter(([, i]) => i.t === "class" && i.src === cls?.key && /talent/i.test(i.n)).map(([id]) => id)] },
+    { key: "talents", label: "Talents", ids: [...pack.talents.filter((id) => !pack.items[id]?.src || pack.items[id].src === cls?.key), ...Object.entries(pack.items).filter(([, i]) => i.t === "class" && i.src === cls?.key && /talent/i.test(i.n)).map(([id]) => id)] },
     { key: "maneuvers", label: "Maneuvers", ids: pack.maneuvers },
     { key: "techniques", label: "Techniques", ids: pack.techniques },
     { key: "spells", label: "Spells", ids: pack.spells },
   ]);
   const picked = (ids: string[]) => (b?.picks ?? []).filter((id) => ids.includes(id));
+  const subFeatures = $derived(subclassFeatures(character, rs));
+  const fromBook = $derived(!!pack.source.book);
 
   let confirmLevel = $state(false);
   const next = $derived(character.level + 1);
@@ -76,7 +79,7 @@
 </script>
 
 {#if !b}
-  <p>The creator fills in HP, Stamina and Mana from your class, tracks the points you can spend, and lists your class features, traits, talents, maneuvers and spells with their full rules text.</p>
+  <p>The creator fills in HP, Stamina and Mana from your class, tracks the points you can spend, and lists your class features, traits, talents, maneuvers and spells{fromBook ? " with their rulebook pages" : " with their full rules text"}.</p>
   {#if editable}<button class="primary" onclick={() => setBuild({})}>Use the character creator</button>{/if}
   <p class="muted small">Your current numbers stay as they are until you pick a class.</p>
 {:else}
@@ -127,7 +130,7 @@
     <p class="muted small">From your class at level {character.level}: HP {cls.scaling.hp.slice(0, character.level).reduce((t, n) => t + n, 0)}, Stamina {cls.scaling.sp.slice(0, character.level).reduce((t, n) => t + n, 0)}, Mana {cls.scaling.mp.slice(0, character.level).reduce((t, n) => t + n, 0)}.</p>
     <h3>Class features</h3>
     {#each cls.levels.filter((l) => l.level <= character.level) as l}
-      <div class="lvl muted small">Level {l.level}{l.choose ? `: choose ${l.choose}` : ""}</div>
+      <div class="lvl muted small">Level {l.level}{l.choose ? `: ${l.name !== "Class Features" ? `${l.name}, ` : ""}choose ${l.choose}` : ""}</div>
       <div class="list">
         {#each l.items as id}
           <div class="item">
@@ -137,7 +140,13 @@
         {/each}
       </div>
     {/each}
-    {#if character.level > Math.max(...cls.levels.map((l) => l.level))}
+    {#each subFeatures as f}
+      <div class="lvl muted small">Level {f.level} (subclass)</div>
+      <div class="list">
+        {#each f.items as id}<div class="item"><div class="grow"><RulesText {pack} id={id} /></div></div>{/each}
+      </div>
+    {/each}
+    {#if character.level > Math.max(...cls.levels.map((l) => l.level), ...(cls.subclasses ?? []).flatMap((s) => s.features.map((f) => f.level)))}
       <p class="muted small">The {rs.label} data lists class features up to level {Math.max(...cls.levels.map((l) => l.level))}. Add later features in the Features tab.</p>
     {/if}
   {/if}
@@ -180,6 +189,7 @@
           {#if gains.spells}<li>{gains.spells} more Spell{gains.spells > 1 ? "s" : ""} known</li>{/if}
           {#if gains.talent}<li>A Talent</li>{/if}
           {#each gains.features as id}<li>{name(id)}</li>{/each}
+          {#each gains.choices as c}<li>Choose: {c}</li>{/each}
           {#if next === 5 || next === 10 || next === 15 || next === 20}<li>Skill mastery limit goes up</li>{/if}
         </ul>
         <p class="muted small">Your current HP goes up by the max HP gained. Spend the new points afterwards.</p>
@@ -195,7 +205,11 @@
       <button onclick={() => { const { build: _drop, ...rest } = character; onchange(rest as Character); }}>Stop using the creator</button>
     </details>
   {/if}
-  <p class="muted small">Names and numbers from the DC20 Foundry system (dc20rpg {pack.source.ref}); text loads from its GitHub repository.</p>
+  {#if fromBook}
+    <p class="muted small">Names, numbers and page numbers from the {pack.source.book}. Numbers that depend on an option you pick (such as a Divine Domain or Favored Terrain) aren't added automatically; use Modifiers for those.</p>
+  {:else}
+    <p class="muted small">Names and numbers from the DC20 Foundry system (dc20rpg {pack.source.ref}); text loads from its GitHub repository.</p>
+  {/if}
 {/if}
 
 <style>

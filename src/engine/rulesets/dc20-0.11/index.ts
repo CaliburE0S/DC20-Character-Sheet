@@ -9,7 +9,9 @@ import type { Ruleset } from "../../ruleset";
 import { CONDITIONS_0_11 } from "./conditions";
 import { cantMove, conditionParts } from "../../conditions";
 import { highest, noted, sum, type Part } from "../../calc";
-import { deriveTrades, exhaustionPart, masteryLimit, TRADES_0_10 } from "../shared";
+import { deriveBudgets, deriveTrades, exhaustionPart, masteryLimit, TRADES_0_10 } from "../shared";
+import { buildParts, classStep, type BuildRules, type Pack } from "../../build";
+import PACK from "./pack.json";
 
 // 0.11 presents Intelligence before Charisma (changelog p. 284).
 const ATTRS = [
@@ -41,6 +43,18 @@ const TRADES = [
 ].sort((a, b) => a.label.localeCompare(b.label));
 
 const MAX_MASTERY = 5; // Grandmaster
+
+// Creator (p. 186-189): 12 attribute points from -2 each; the class tables
+// (in pack.json) hold 4 + INT skill points and 3 trade points at level 1 and
+// the gains at 3, 5, 6, 8 and 10; 5 ancestry points at level 1 and 2 more at
+// level 5; Talents at 2, 4, 6 and 8.
+const BUILD_RULES: BuildRules = {
+  attributePoints: 12,
+  skillPoints: 0,
+  tradePoints: 0,
+  ancestryPointsAt: { 1: 5, 5: 2 },
+  talentLevels: [2, 4, 6, 8],
+};
 const SAVE_POINTS_PER_ATTRIBUTE = 3; // p. 28
 
 // Tier (p. 38): 1 to level 4, 2 at 5-9, 3 at 10-14, 4 at 15-19, 5 at 20.
@@ -131,6 +145,8 @@ export const dc20_0_11: Ruleset = {
   combat: { stats: ["attack", "saveDC", "speed", "startingMovement"], groups: ["Defenses", "Saves"] },
   // Conditions (p. 177-178) plus Prone (p. 163) and Grappled (p. 45): ./conditions.ts
   conditions: CONDITIONS_0_11,
+  pack: PACK as unknown as Pack,
+  buildRules: BUILD_RULES,
   // subsystems/target/target.mjs (features branch): Heavy adds Tier, Brutal
   // adds 2 x Tier, a Critical adds Tier; a natural 1 misses.
   attackRules: {
@@ -152,7 +168,7 @@ export const dc20_0_11: Ruleset = {
     const level = c.level;
 
     // Attributes: characters can't go below -2.
-    for (const a of ATTRS) calc.stat(`attr.${a.key}`, noted(Math.max(c.attributes[a.key as keyof typeof c.attributes] ?? 0, -2), "entered value (lowest −2)"));
+    for (const a of ATTRS) calc.stat(`attr.${a.key}`, noted(Math.max(c.attributes[a.key as keyof typeof c.attributes] ?? 0, -2), "entered value (lowest −2)"), buildParts(c, dc20_0_11, `attr.${a.key}`));
     const attr = (k: string) => calc.get(`attr.${k}`);
     const lim = attributeLimit(level);
     for (const a of ATTRS) if (calc.get(`attr.${a.key}`) > lim) warnings.push(`${a.label} is above the level ${level} Attribute Limit of +${lim}.`);
@@ -184,33 +200,36 @@ export const dc20_0_11: Ruleset = {
     calc.stat("languageCheck", highest({ label: "Intelligence check", value: calc.get("check.int") }, { label: "Charisma check", value: calc.get("check.cha") }));
 
     // Defenses: same standard formulas as 0.10 (config.mjs), then Heavy/Brutal thresholds.
-    const pd = calc.stat("pd", sum({ label: "Base", value: 8 }, CM, A("agi"), A("int")));
+    const pd = calc.stat("pd", sum({ label: "Base", value: 8 }, CM, A("agi"), A("int")), buildParts(c, dc20_0_11, "pd"));
     calc.stat("pd.heavy", sum({ label: "Precision Defense", value: pd }, { label: "Heavy", value: 5 }));
     calc.stat("pd.brutal", sum({ label: "Precision Defense", value: pd }, { label: "Brutal", value: 10 }));
-    const ad = calc.stat("ad", sum({ label: "Base", value: 8 }, CM, A("mig"), A("cha")));
+    const ad = calc.stat("ad", sum({ label: "Base", value: 8 }, CM, A("mig"), A("cha")), buildParts(c, dc20_0_11, "ad"));
     calc.stat("ad.heavy", sum({ label: "Area Defense", value: ad }, { label: "Heavy", value: 5 }));
     calc.stat("ad.brutal", sum({ label: "Area Defense", value: ad }, { label: "Brutal", value: 10 }));
 
     // Resources. Max HP (p. 35): class HP + Might (+ traits and talents).
     const r = c.resources;
-    const hpMax = calc.stat("hp.max", sum({ label: "Class & ancestry HP", value: r.hpBase }, A("mig")), conditionParts(c, dc20_0_11, "hp.max"));
+    // With the creator, the class table gives the base; anything typed in is added as "Other".
+    const typed = (label: string, value: number, cls: Part | null) => (cls ? [cls, ...(value ? [{ label: `Other ${label}`, value }] : [])] : [{ label: `${label} from class`, value }]);
+    const hpMax = calc.stat("hp.max", sum(...typed("HP", r.hpBase, classStep(c, dc20_0_11, "hp", "HP")), A("mig")),
+      [...buildParts(c, dc20_0_11, "hp.max"), ...conditionParts(c, dc20_0_11, "hp.max")]);
     calc.stat("hp.bloodied", noted(Math.floor(hpMax / 2), "half of max HP, rounded down", { label: "Max HP", value: hpMax }));
     calc.stat("hp.wellBloodied", noted(Math.floor(hpMax / 4), "a quarter of max HP, rounded down", { label: "Max HP", value: hpMax }));
     calc.stat("deathThreshold", noted(-(prime + cm), "minus (Prime + Combat Mastery)", PRIME, CM));
-    calc.stat("sp.max", sum({ label: "Stamina from class", value: r.spBase }));
-    calc.stat("mp.max", sum({ label: "Mana from class", value: r.mpBase }));
+    calc.stat("sp.max", sum(...typed("Stamina", r.spBase, classStep(c, dc20_0_11, "sp", "Stamina"))), buildParts(c, dc20_0_11, "sp.max"));
+    calc.stat("mp.max", sum(...typed("Mana", r.mpBase, classStep(c, dc20_0_11, "mp", "Mana"))), buildParts(c, dc20_0_11, "mp.max"));
     // Mana Spend Limit and the new Stamina Spend Limit both equal Combat Mastery (p. 42-43).
     calc.stat("spendLimit", sum(CM));
     calc.stat("restPoints.max", sum({ label: "Max HP", value: hpMax }));
 
     // Speed 5. Exhausted lowers it; Immobilized etc. stop you.
     const stop = cantMove(c, dc20_0_11);
-    const speedParts = [...exh];
-    if (stop) speedParts.push({ label: `${stop}: can't move`, value: -5 - exh.reduce((t, p) => t + p.value, 0) });
+    const speedParts = [...exh, ...buildParts(c, dc20_0_11, "speed")];
+    if (stop) speedParts.push({ label: `${stop}: can't move`, value: -5 - speedParts.reduce((t, p) => t + p.value, 0) });
     calc.stat("speed", sum({ label: "Base", value: 5 }), speedParts);
-    calc.stat("startingMovement", sum({ label: "Base", value: 2 }, A("agi")));
+    calc.stat("startingMovement", sum({ label: "Base", value: 2 }, A("agi")), buildParts(c, dc20_0_11, "startingMovement"));
     // Jump Distance (p. 153): Agility, minimum 1.
-    calc.stat("jump", noted(Math.max(1, attr("agi")), "Agility, minimum 1", A("agi")));
+    calc.stat("jump", noted(Math.max(1, attr("agi")), "Agility, minimum 1", A("agi")), buildParts(c, dc20_0_11, "jump"));
 
     // Skills: attribute + 2 x mastery, passive = modifier + 10.
     const limit = Math.min(masteryLimit(level), MAX_MASTERY);
@@ -221,6 +240,7 @@ export const dc20_0_11: Ruleset = {
       calc.stat(`passive.${s.key}`, sum({ label: s.label, value: mod }, { label: "Base", value: 10 }));
     }
     deriveTrades(c, calc, TRADES, attr, exh, warnings);
+    deriveBudgets(c, calc, dc20_0_11, BUILD_RULES, attr("int"), warnings);
     return warnings;
   },
 };

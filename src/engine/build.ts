@@ -1,23 +1,39 @@
 // Character creator data and math, version-agnostic. A ruleset that has a
-// compendium index (`ruleset.pack`, built by scripts/build-pack.mjs from the
-// dc20rpg Foundry system) lets a sheet pick a class, ancestry, traits and
-// features. Only names, ids and numbers are bundled; rules text is fetched
-// live from the dc20rpg repository (see src/ui/rulesText.ts).
+// compendium index (`ruleset.pack`) lets a sheet pick a class, ancestry,
+// traits and features. 0.10.5's index is built by scripts/build-pack.mjs from
+// the dc20rpg Foundry system, and its rules text is fetched live from that
+// repository (src/ui/rulesText.ts). 0.11's index is built by
+// scripts/build-pack-0.11.py from the rulebook and points to rulebook pages.
+// Only names, ids, numbers and page numbers are bundled.
 import type { Part } from "./calc";
 import type { Character } from "./character";
 import type { Ruleset } from "./ruleset";
 
 export type PackEffect = [target: string, value: number, when?: "noArmor"];
-export interface PackItem { n: string; f: string; e?: PackEffect[]; t?: string; src?: string; school?: string }
+export interface PackItem {
+  n: string;
+  /** dc20rpg file to fetch the text from */
+  f?: string;
+  /** rulebook page */
+  p?: number;
+  e?: PackEffect[];
+  t?: string;
+  src?: string;
+  school?: string;
+  sources?: string;
+}
 export interface PackClass {
   id: string; name: string; key: string; martial: boolean; spellcaster: boolean;
   /** per-level gains, index 0 = level 1 */
   scaling: Record<"hp" | "sp" | "mp" | "skill" | "trade" | "attr" | "maneuvers" | "spells", number[]>;
   levels: { level: number; name: string; choose: number; talent: boolean; items: string[] }[];
+  /** features each subclass grants by level, once it's picked */
+  subclasses?: { id: string; features: { level: number; items: string[] }[] }[];
 }
 export interface PackAncestry { id: string; name: string; points: number; traits: { id: string; cost: number; mandatory: boolean }[] }
 export interface Pack {
-  source: { repo: string; ref: string };
+  /** dc20rpg repository and ref (text loads from there), or a rulebook (page numbers) */
+  source: { repo?: string; ref?: string; book?: string };
   classes: PackClass[];
   ancestries: PackAncestry[];
   talents: string[];
@@ -77,11 +93,18 @@ export function classStep(c: Character, rs: Ruleset, key: keyof PackClass["scali
   return { label: `${cls.name} ${label} (level${c.level > 1 ? `s 1–${c.level}` : " 1"})`, value: upTo(cls.scaling[key], c.level) };
 }
 
-/** Class features the character gets without choosing (by level). */
+/** Features of the picked subclass, up to `level`. */
+export function subclassFeatures(c: Character, rs: Ruleset, level = c.level): { level: number; items: string[] }[] {
+  const cls = buildClass(c, rs);
+  const sub = cls?.subclasses?.find((s) => c.build?.picks.includes(s.id));
+  return sub ? sub.features.filter((f) => f.level <= level) : [];
+}
+
+/** Class features the character gets without choosing (by level), and those of the picked subclass. */
 export function grantedFeatures(c: Character, rs: Ruleset): string[] {
   const cls = buildClass(c, rs);
   if (!cls) return [];
-  return cls.levels.filter((l) => l.level <= c.level && !l.choose).flatMap((l) => l.items);
+  return [...cls.levels.filter((l) => l.level <= c.level && !l.choose).flatMap((l) => l.items), ...subclassFeatures(c, rs).flatMap((f) => f.items)];
 }
 
 /** All traits in effect: chosen ones plus the ancestry's mandatory ones. */
@@ -166,7 +189,11 @@ export function levelGains(c: Character, rs: Ruleset, rules: BuildRules, level: 
     maneuvers: s.maneuvers[i] ?? 0, spells: s.spells[i] ?? 0,
     ancestry: rules.ancestryPointsAt[level] ?? 0,
     talent: rules.talentLevels.includes(level),
-    features: cls.levels.filter((l) => l.level === level).flatMap((l) => l.items),
+    features: [
+      ...cls.levels.filter((l) => l.level === level && !l.choose).flatMap((l) => l.items),
+      ...subclassFeatures(c, rs, level).filter((f) => f.level === level).flatMap((f) => f.items),
+    ],
+    choices: cls.levels.filter((l) => l.level === level && l.choose).map((l) => l.name),
   };
   return g;
 }

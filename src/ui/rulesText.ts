@@ -41,14 +41,14 @@ const inflight = new Map<string, Promise<string>>();
 /** Sanitized description of a pack item, or throws if it can't be loaded. */
 export function rulesText(pack: Pack, id: string): Promise<string> {
   const item = pack.items[id];
-  if (!item) return Promise.reject(new Error("Unknown item"));
+  if (!item || !item.f || !pack.source.repo || !pack.source.ref) return Promise.reject(new Error("No online text for this item"));
   const key = `${CACHE}${pack.source.ref}/${id}`;
   try {
     const hit = localStorage.getItem(key);
     if (hit !== null) return Promise.resolve(hit);
   } catch { /* storage blocked: just fetch */ }
   if (inflight.has(key)) return inflight.get(key)!;
-  const url = `https://raw.githubusercontent.com/${pack.source.repo}/${encodeURIComponent(pack.source.ref)}/packs/${item.f.split("/").map(encodeURIComponent).join("/")}`;
+  const url = `https://raw.githubusercontent.com/${pack.source.repo}/${encodeURIComponent(pack.source.ref)}/packs/${item.f!.split("/").map(encodeURIComponent).join("/")}`;
   const p = fetch(url)
     .then((r) => { if (!r.ok) throw new Error(`GitHub answered ${r.status}`); return r.json(); })
     .then((d) => {
