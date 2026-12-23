@@ -655,6 +655,17 @@ for name, tpage, fpage, *_ in CLASSES:
     else:
         raise SystemExit(f"no Starting Equipment for {name}")
 
+# Class introductions (the text above each class table).
+for name, tpage, *_ in CLASSES:
+    intro = []
+    for k, t, _ in stream(tpage):
+        if k == "SUB":
+            break
+        if k in ("T", "B", "I"):
+            intro.append((k, t))
+    if intro:
+        option_text[f"class.{slug(name)}"] = to_html(intro)
+
 # Talents you can take more than once (their text says so).
 for tid in [t[0] for t in talents]:
     b = block(items[tid]["n"], items[tid]["p"], HEADINGS)

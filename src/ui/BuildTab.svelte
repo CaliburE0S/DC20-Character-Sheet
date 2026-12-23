@@ -289,6 +289,22 @@
       </select>
       {#if cls}<RulesText {pack} id={cls.id} label="Class text" />{/if}
     </div>
+    <details class="compare" open={!b.class}>
+      <summary>{b.class ? "Compare classes" : "Not sure? Compare the classes"}</summary>
+      <div class="cards">
+        {#each pack.classes as c (c.id)}
+          {@const l1 = c.levels.filter((l) => l.level === 1 && !l.choose).flatMap((l) => l.items)}
+          <div class="card" class:mine={c.id === b.class}>
+            <div class="ctitle"><b>{c.name}</b> <span class="muted small">{c.martial && c.spellcaster ? "martial and spellcaster" : c.spellcaster ? "spellcaster" : "martial"}</span>
+              {#if editable && c.id !== b.class}<button class="mini" onclick={() => pickClass(c.id)}>Choose</button>{/if}</div>
+            <div class="small">HP {c.scaling.hp[0]} · Stamina {c.scaling.sp[0]} · Mana {c.scaling.mp[0]}{c.scaling.maneuvers[0] ? ` · ${plural(c.scaling.maneuvers[0], "maneuver")}` : ""}{c.scaling.spells[0] ? ` · ${plural(c.scaling.spells[0], "spell")}` : ""}</div>
+            {#if c.spellList}<div class="small muted">Spells: {filterLabel(c.spellList.choose ? { ...c.spellList, choose: undefined, note: `${c.spellList.choose.n} ${c.spellList.choose.kind === "sources" ? "Spell Source" : "Spell Schools"} you choose` } : c.spellList, null)}</div>{/if}
+            <div class="small">Level 1: {#each l1 as id, i (id)}{i ? ", " : ""}<RulesText {pack} {id} />{/each}</div>
+            <div class="small"><RulesText {pack} id={c.id} label="About the class" /></div>
+          </div>
+        {/each}
+      </div>
+    </details>
     {#if typedBases}
       <p class="note">You also have HP {character.resources.hpBase}, Stamina {character.resources.spBase}, Mana {character.resources.mpBase} typed in under "Maximums and thresholds". They're added on top of the class values.
         {#if editable}<button onclick={() => onchange({ ...character, resources: { ...character.resources, hpBase: 0, spBase: 0, mpBase: 0 } })}>Clear typed values</button>{/if}</p>
@@ -448,6 +464,12 @@
   .mrow { display: flex; justify-content: space-between; align-items: center; gap: 6px; font-size: 12px; }
   .mrow select { width: 96px; }
   .sub > summary { cursor: pointer; font-size: 12px; font-weight: 600; margin: 6px 0 2px; }
+  .compare > summary { cursor: pointer; font-size: 12px; font-weight: 600; margin: 6px 0; }
+  .cards { display: flex; flex-direction: column; gap: 6px; }
+  .card { border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; background: var(--panel); display: flex; flex-direction: column; gap: 2px; }
+  .card.mine { border-color: var(--accent); }
+  .ctitle { display: flex; gap: 6px; align-items: baseline; }
+  .ctitle .mini { margin-left: auto; }
   .conv { display: flex; flex-direction: column; gap: 3px; margin-top: 4px; }
   .conv .item { align-items: center; }
 </style>
