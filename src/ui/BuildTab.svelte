@@ -15,7 +15,7 @@
     sheet: ComputedSheet;
     editable: boolean;
     onchange: (c: Character) => void;
-    ongo: (tab: "Main" | "Skills") => void;
+    ongo: (tab: "Main" | "Skills" | "Gear") => void;
   } = $props();
 
   // Resources that were full stay full when the creator raises their maximum
@@ -145,6 +145,23 @@
   const subFeatures = $derived(subclassFeatures(character, rs));
   const fromBook = $derived(!!pack.source.book);
 
+  // Steps in the rulebook's order (Player Character Creation, p. 186-188).
+  const openFold = (id: string) => window.dispatchEvent(new CustomEvent("dc20-open-fold", { detail: id }));
+  const listsLeft = $derived(LISTS.filter((l) => (left(l.key) ?? 0) > 0 || ((l.key === "spells" || l.key === "maneuvers") && grants[l.key].unassigned.length)).map((l) => l.label.toLowerCase()));
+  const steps = $derived.by(() => {
+    const bg = ["skill", "trade", "language"].filter((k) => v[`points.${k}.left`] !== undefined && left(k) !== 0);
+    return [
+      { n: "1", label: "Attributes", done: left("attr") === 0, todo: left("attr") > 0 ? `${left("attr")} points to spend` : left("attr") < 0 ? `over by ${-left("attr")}` : "", go: () => openFold("points") },
+      { n: "2", label: "Ancestry", done: !!b?.ancestry && left("ancestry") === 0, todo: ancestryAlert, go: () => openFold("ancestry") },
+      { n: "3", label: "Background: skills, trades, languages", done: bg.length === 0, todo: bg.map((k) => `${left(k)} ${k === "skill" ? "skill" : k === "trade" ? "trade" : "language"}`).join(", ") + (bg.length ? " points" : ""), go: () => openFold("points") },
+      { n: "4", label: "Class, features, spells and maneuvers", done: !!b?.class && !classAlert && listsLeft.length === 0, todo: [classAlert, ...listsLeft.map((l) => `pick ${l}`)].filter(Boolean).join(", "), go: () => openFold(classAlert || !listsLeft.length ? "class" : LISTS.find((l) => listsLeft.includes(l.label.toLowerCase()))!.key) },
+      { n: "5", label: "Starting equipment", done: character.equipment.length > 0, todo: character.equipment.length ? "" : "add your gear", go: () => ongo("Gear") },
+      { n: "6–9", label: "HP, saves, defenses and combat numbers", done: true, todo: "", note: "worked out for you", go: () => ongo("Main") },
+      { n: "10", label: "Name and look", done: !!character.name.trim(), todo: character.name.trim() ? "" : "type a name at the top", go: () => ongo("Main") },
+    ];
+  });
+  const stepsDone = $derived(steps.filter((s) => s.done).length);
+
   let confirmLevel = $state(false);
   const next = $derived(character.level + 1);
   const gains = $derived(levelGains(character, rs, rs.buildRules!, next));
@@ -155,6 +172,20 @@
   {#if editable}<button class="primary" onclick={() => setBuild({})}>Use the character creator</button>{/if}
   <p class="muted small">Your current numbers stay as they are until you pick a class.</p>
 {:else}
+  <Fold id="steps" title="Steps" summary={`${stepsDone} of ${steps.length} done`} alert={stepsDone === steps.length ? "" : `${steps.length - stepsDone} to go`}>
+    <ol class="steps">
+      {#each steps as s (s.n)}
+        <li class:done={s.done}>
+          <button class="step" onclick={s.go}>
+            <span class="num">{s.done ? "✓" : s.n}</span>
+            <span class="lbl">{s.label}</span>
+            {#if s.todo}<span class="todo">{s.todo}</span>{:else if s.note}<span class="muted small">{s.note}</span>{/if}
+          </button>
+        </li>
+      {/each}
+    </ol>
+    <p class="muted small">The steps follow Player Character Creation in the rulebook (p. 186). Click a step to go to it.</p>
+  </Fold>
   <Fold id="points" title="Points" summary={POINT_ROWS.map(({ k, label }) => `${left(k)} ${label}`).join(" · ")} alert={pointsAlert}>
     <div class="points">
       {#each POINT_ROWS as { k, label, tab }}
@@ -361,6 +392,13 @@
   .small { font-size: 11px; }
   .stop { margin-top: 16px; }
   .mini { padding: 0 6px; }
+  .steps { list-style: none; padding: 0; margin: 4px 0; display: flex; flex-direction: column; gap: 3px; }
+  .step { display: flex; gap: 8px; align-items: baseline; width: 100%; text-align: left; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 5px 8px; cursor: pointer; color: inherit; font-size: 12px; }
+  .num { min-width: 22px; font-weight: 700; color: var(--accent); }
+  .done .num { color: var(--ok, #4caf50); }
+  .done .lbl { color: var(--muted); }
+  .lbl { flex: 1; }
+  .todo { color: var(--warn); font-size: 11px; white-space: nowrap; }
   .conv { display: flex; flex-direction: column; gap: 3px; margin-top: 4px; }
   .conv .item { align-items: center; }
   .link { border: none; background: none; color: var(--accent); padding: 0; cursor: pointer; font-size: 11px; }

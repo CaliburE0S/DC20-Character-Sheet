@@ -137,6 +137,12 @@
   </nav>
 
   {#if tab === "Main"}
+    {#if rs.pack && !character.build && editable}
+      <div class="starthere">
+        <b>New character?</b> The creator walks you through it step by step, in the rulebook's order, and fills in the numbers for you.
+        <button class="primary" onclick={() => { onchange({ ...character, build: { traits: [], picks: [] } }); tab = "Build"; }}>Build my character</button>
+      </div>
+    {/if}
     <h2>Attributes</h2>
     <div class="attrs">
       {#each rs.attributes as a}
@@ -344,6 +350,7 @@
   .skillval { min-width: 44px; text-align: center; font-weight: 600; }
   .skillval.ov { color: var(--warn); }
   .passive { min-width: 26px; text-align: center; font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 4px; }
+  .starthere { border: 1px solid var(--accent); border-radius: 8px; padding: 8px 10px; margin: 8px 0; font-size: 12px; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
   .start { border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; margin: 8px 0; font-size: 12px; }
   .trades { margin-top: 12px; }
   .trades summary { cursor: pointer; color: var(--muted); margin-bottom: 6px; }
