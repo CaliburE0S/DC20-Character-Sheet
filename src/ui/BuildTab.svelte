@@ -165,6 +165,17 @@
       {/each}
     </div>
     <p class="muted small">Attributes start at −2; each point raises one by 1 (max +3 at level 1). Skill points add Intelligence.</p>
+    <div class="conv small">
+      {#each [{ k: "skillToTrade", text: "Skill Points turned into 2 Trade Points each" }, ...(v["points.language.max"] !== undefined ? [{ k: "tradeToLang", text: "Trade Points turned into 2 Language Points each" }] : [])] as row (row.k)}
+        {@const n = b.conv?.[row.k as "skillToTrade"] ?? 0}
+        <div class="item">
+          {#if editable}<button class="mini" disabled={n <= 0} onclick={() => setBuild({ conv: { ...(b.conv ?? {}), [row.k]: n - 1 } })}>−</button>{/if}
+          <b>{n}</b>
+          {#if editable}<button class="mini" disabled={left(row.k === "skillToTrade" ? "skill" : "trade") <= 0} onclick={() => setBuild({ conv: { ...(b.conv ?? {}), [row.k]: n + 1 } })}>+</button>{/if}
+          <span class="muted">{row.text} (p. {row.k === "skillToTrade" ? 22 : 23}; can't be turned back)</span>
+        </div>
+      {/each}
+    </div>
   </Fold>
 
   <Fold id="ancestry" title="Ancestry" summary={[anc?.name, ...(b.traits ?? []).map(name)].filter(Boolean).join(" · ")} alert={ancestryAlert}>
@@ -350,5 +361,7 @@
   .small { font-size: 11px; }
   .stop { margin-top: 16px; }
   .mini { padding: 0 6px; }
+  .conv { display: flex; flex-direction: column; gap: 3px; margin-top: 4px; }
+  .conv .item { align-items: center; }
   .link { border: none; background: none; color: var(--accent); padding: 0; cursor: pointer; font-size: 11px; }
 </style>

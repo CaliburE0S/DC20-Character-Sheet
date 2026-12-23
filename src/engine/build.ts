@@ -98,6 +98,8 @@ export interface Build {
   traits: string[];
   /** chosen features, talents, maneuvers, techniques, spells */
   picks: string[];
+  /** point conversions (p. 22-23): 1 Skill Point -> 2 Trade Points, 1 Trade Point -> 2 Language Points */
+  conv?: { skillToTrade?: number; tradeToLang?: number };
   /** how many times a repeatable pick is taken, when more than once */
   n?: Record<string, number>;
   /** Spell List choices: sources or schools for classes that pick them, or a class whose list a martial class uses */
@@ -113,6 +115,8 @@ export function normBuild(v: unknown): Build | undefined {
     ...(typeof b.ancestry === "string" && b.ancestry ? { ancestry: b.ancestry } : {}),
     traits: ids(b.traits),
     picks: ids(b.picks),
+    ...(b.conv && typeof b.conv === "object" ? { conv: Object.fromEntries((["skillToTrade", "tradeToLang"] as const)
+      .map((k) => [k, Number(b.conv![k]) || 0] as const).filter(([, x]) => Number.isInteger(x) && x > 0 && x <= 20)) } : {}),
     ...(b.n && typeof b.n === "object" ? { n: Object.fromEntries(Object.entries(b.n).filter(([k, x]) => k.length < 40 && Number.isInteger(x) && x >= 2 && x <= 9)) } : {}),
     ...(b.opts && typeof b.opts === "object" ? { opts: {
       ...(Array.isArray(b.opts.sources) ? { sources: ids(b.opts.sources) } : {}),
@@ -245,12 +249,17 @@ export function budgets(c: Character, rs: Ruleset, rules: BuildRules, intValue: 
   }, 0);
   const picks = c.build?.picks ?? [];
   const count = (list: string[]) => picks.filter((id) => list.includes(id)).reduce((t, id) => t + copies(c, id), 0);
+  const s2t = c.build?.conv?.skillToTrade ?? 0;
+  const t2l = c.build?.conv?.tradeToLang ?? 0;
   const levelBonus = Object.entries(rules.ancestryPointsAt).filter(([l]) => Number(l) <= lvl).reduce((t, [, n]) => t + n, 0);
   return {
     attr: budget([{ label: "Starting", value: rules.attributePoints }, ...fromClass("attr"), ...buildParts(c, rs, "points.attr")], attrSpent),
-    skill: budget([{ label: "Background", value: rules.skillPoints }, ...fromClass("skill"), { label: "Intelligence", value: intValue }, ...buildParts(c, rs, "points.skill")], skillSpent),
-    trade: budget([{ label: "Background", value: rules.tradePoints }, ...fromClass("trade"), ...buildParts(c, rs, "points.trade")], tradeSpent),
-    ...(rules.languagePoints !== undefined ? { language: budget([{ label: "Background", value: rules.languagePoints }, ...buildParts(c, rs, "points.language")], langSpent) } : {}),
+    skill: budget([{ label: "Background", value: rules.skillPoints }, ...fromClass("skill"), { label: "Intelligence", value: intValue }, ...buildParts(c, rs, "points.skill"),
+      { label: "Converted to Trade Points", value: -s2t }], skillSpent),
+    trade: budget([{ label: "Background", value: rules.tradePoints }, ...fromClass("trade"), ...buildParts(c, rs, "points.trade"),
+      { label: `From ${s2t} Skill Point${s2t === 1 ? "" : "s"}`, value: 2 * s2t }, { label: "Converted to Language Points", value: -t2l }], tradeSpent),
+    ...(rules.languagePoints !== undefined ? { language: budget([{ label: "Background", value: rules.languagePoints }, ...buildParts(c, rs, "points.language"),
+      { label: `From ${t2l} Trade Point${t2l === 1 ? "" : "s"}`, value: 2 * t2l }], langSpent) } : {}),
     ancestry: budget([...(anc ? [{ label: anc.name, value: anc.points }] : []), ...(levelBonus ? [{ label: "Levels", value: levelBonus }] : []), ...buildParts(c, rs, "points.ancestry")], traitCost),
     maneuvers: budget([...fromClass("maneuvers"), ...buildParts(c, rs, "known.maneuvers")], count(pack.maneuvers)),
     spells: budget([...fromClass("spells"), ...buildParts(c, rs, "known.spells")], count(pack.spells)),

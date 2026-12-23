@@ -217,3 +217,13 @@ describe("0.11 languages", () => {
     expect(computeSheet(hero({ skills: { "lang.elvish": 2, "lang.draconic": 1 } })).warnings.join(" ")).toMatch(/1 more Language point/);
   });
 });
+
+describe("0.11 point conversions", () => {
+  it("1 Skill Point -> 2 Trade Points, 1 Trade Point -> 2 Language Points", () => {
+    const base = v(hero());
+    const c = v(hero({}, { conv: { skillToTrade: 1, tradeToLang: 1 } }));
+    expect(c["points.skill.max"]).toBe(base["points.skill.max"] - 1);
+    expect(c["points.trade.max"]).toBe(base["points.trade.max"] + 1);
+    expect(c["points.language.max"]).toBe(base["points.language.max"] + 2);
+  });
+});
