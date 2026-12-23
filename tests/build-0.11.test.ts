@@ -197,3 +197,12 @@ describe("0.11 options inside features", () => {
     expect(pickGrants(cl({ "o.divine-domain.magic": 2 }), dc20_0_11, "spells").grants.find((g) => g.from.startsWith("Magic"))!.n).toBe(2);
   });
 });
+
+describe("0.11 option level requirements", () => {
+  it("warns when an option needs a higher level", () => {
+    expect(pack.items["o.pact-boon-expans.improve-2-pact-boo"].lv).toBe(6);
+    const w = (level: number) => hero({ level }, { class: cls("Warlock").id, picks: ["t.warlock.pact-boon-expansion", "o.pact-boon-expans.improve-2-pact-boo"] });
+    expect(computeSheet(w(4)).warnings.join(" ")).toMatch(/requires level 6/);
+    expect(computeSheet(w(6)).warnings.join(" ")).not.toMatch(/requires level/);
+  });
+});

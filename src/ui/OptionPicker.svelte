@@ -4,7 +4,8 @@
   // option expands to its own rules text; plain options are just names.
   import type { OptionChoice, Pack } from "../engine/build";
   import RulesText from "./RulesText.svelte";
-  let { pack, choice, editable, onpick, counts = {}, oncount }: {
+  let { pack, choice, editable, onpick, counts = {}, oncount, level }: {
+    level: number;
     pack: Pack;
     choice: OptionChoice;
     editable: boolean;
@@ -39,9 +40,11 @@
     {:else}
       {#each list as id (id)}
         {@const on = choice.picked.includes(id)}
+        {@const lv = pack.items[id]?.lv ?? 0}
         <div class="item">
           <input type="checkbox" checked={on} disabled={!editable || (!on && full)} onchange={(e) => onpick(id, e.currentTarget.checked)} />
-          <div class="grow"><RulesText {pack} {id} /></div>
+          <div class="grow" class:dim={lv > level}>{#if lv > level}<span class="warn" title="Needs level {lv}">⚠ </span>{/if}<RulesText {pack} {id} />
+            {#if lv > level}<span class="warn small"> requires level {lv}{on ? " (you're level " + level + ")" : ""}</span>{/if}</div>
           {#if on && pack.items[id]?.r}
             <span class="times" title="This option can be chosen more than once">
               {#if editable && oncount}<button class="mini" disabled={times(id) <= 1} onclick={() => oncount(id, times(id) - 1)}>−</button>{/if}
@@ -61,6 +64,7 @@
   .item { display: flex; gap: 6px; align-items: flex-start; }
   .item input, .chip input { width: auto; margin-top: 3px; }
   .grow { flex: 1; min-width: 0; }
+  .dim { opacity: .75; }
   .chips { display: flex; flex-wrap: wrap; gap: 2px 10px; }
   .chip { display: flex; gap: 3px; align-items: center; font-size: 12px; }
   .warn { color: var(--warn); }

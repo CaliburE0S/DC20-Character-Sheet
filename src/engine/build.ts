@@ -51,6 +51,8 @@ export interface PackItem {
   of?: string;
   /** more picks for another feature's options: [feature id, n] */
   ox?: [string, number][];
+  /** an option that needs this character level */
+  lv?: number;
   /** can be taken more than once (talents, some options) */
   r?: boolean;
 }

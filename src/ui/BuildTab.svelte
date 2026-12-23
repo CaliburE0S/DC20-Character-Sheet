@@ -72,6 +72,8 @@
   const granted = $derived(grantedFeatures(character, rs));
   // Options inside features and talents (Monk Stances, Divine Domains...).
   const choices = $derived(new Map(optionChoices(character, rs).map((o) => [o.id, o])));
+  const tooLow = (talents: boolean) => [...choices.values()].filter((o) => pack.talents.includes(o.id) === talents).flatMap((o) => o.picked)
+    .filter((id) => (pack.items[id]?.lv ?? 0) > character.level).map((id) => `${name(id)} needs level ${pack.items[id].lv}`);
   const openOptions = (talents: boolean) => [...choices.values()].filter((o) => o.count < o.max && pack.talents.includes(o.id) === talents).map((o) => `choose ${o.label}${o.max - o.count > 1 ? "s" : ""}`);
   const typedBases = $derived(cls && (character.resources.hpBase || character.resources.spBase || character.resources.mpBase));
 
@@ -116,12 +118,13 @@
   const classAlert = $derived(!b?.class ? "choose a class" : [
     ...openChoices.map((n) => `choose ${n}`),
     ...openOptions(false),
+    ...tooLow(false),
     ...((listChoice && (b?.opts?.[listChoice.kind]?.length ?? 0) < listChoice.n) || (needsListClass && !b?.opts?.listClass) ? ["choose your Spell List"] : []),
   ].join(", "));
   function listAlert(key: string): string {
     const l = left(key) ?? 0;
     const bad = key === "spells" || key === "maneuvers" ? grants[key].unassigned.length : 0;
-    return [l > 0 ? `${l} to pick` : l < 0 ? `${-l} too many` : "", bad ? `${bad} not allowed` : "", ...(key === "talents" ? openOptions(true) : [])].filter(Boolean).join(", ");
+    return [l > 0 ? `${l} to pick` : l < 0 ? `${-l} too many` : "", bad ? `${bad} not allowed` : "", ...(key === "talents" ? [...openOptions(true), ...tooLow(true)] : [])].filter(Boolean).join(", ");
   }
   const picked = (ids: string[]) => (b?.picks ?? []).filter((id) => ids.includes(id));
   const subFeatures = $derived(subclassFeatures(character, rs));
@@ -210,7 +213,7 @@
             <div class="item">
               {#if l.choose}<input type="checkbox" checked={b.picks.includes(id)} disabled={!editable || (!b.picks.includes(id) && picked(l.items).length >= l.choose)} onchange={(e) => togglePick(id, e.currentTarget.checked)} />{/if}
               <div class="grow"><RulesText {pack} id={id} />
-                {#if choices.get(id)}<OptionPicker {pack} choice={choices.get(id)!} {editable} onpick={togglePick} counts={b.n} oncount={setCount} />{/if}</div>
+                {#if choices.get(id)}<OptionPicker {pack} choice={choices.get(id)!} {editable} onpick={togglePick} counts={b.n} oncount={setCount} level={character.level} />{/if}</div>
             </div>
           {/each}
         </div>
@@ -219,7 +222,7 @@
         <div class="lvl muted small">Level {f.level} (subclass)</div>
         <div class="list">
           {#each f.items as id}<div class="item"><div class="grow"><RulesText {pack} id={id} />
-            {#if choices.get(id)}<OptionPicker {pack} choice={choices.get(id)!} {editable} onpick={togglePick} counts={b.n} oncount={setCount} />{/if}</div></div>{/each}
+            {#if choices.get(id)}<OptionPicker {pack} choice={choices.get(id)!} {editable} onpick={togglePick} counts={b.n} oncount={setCount} level={character.level} />{/if}</div></div>{/each}
         </div>
       {/each}
       {#if character.level > Math.max(...cls.levels.map((l) => l.level), ...(cls.subclasses ?? []).flatMap((s) => s.features.map((f) => f.level)))}
@@ -253,7 +256,7 @@
         {/if}
         {#each mine.filter((id) => choices.has(id)) as id (id)}
           <div class="lvl small">{name(id)}</div>
-          <OptionPicker {pack} choice={choices.get(id)!} {editable} onpick={togglePick} counts={b.n} oncount={setCount} />
+          <OptionPicker {pack} choice={choices.get(id)!} {editable} onpick={togglePick} counts={b.n} oncount={setCount} level={character.level} />
         {/each}
       </Fold>
     {/if}

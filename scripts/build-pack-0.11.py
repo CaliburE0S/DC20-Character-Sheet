@@ -629,6 +629,9 @@ for fid, spec in OPTIONS.items():
         add(oid, name, it["p"], "option", text, of=fid)
         if isinstance(more, dict) and i in more:
             items[oid]["ox"] = more[i]
+        lv = re.search(r"\(Requires Level (\d+)\)", text)
+        if lv:
+            items[oid]["lv"] = int(lv.group(1))
         rp = spec.get("repeat")
         if rp is True or (isinstance(rp, list) and i in rp):
             items[oid]["r"] = True
