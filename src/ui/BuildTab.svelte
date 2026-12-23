@@ -2,7 +2,7 @@
   // Character creator and level up. All numbers come from the ruleset's
   // compendium index; rules text loads on demand from dc20rpg, or (0.11)
   // each item shows its rulebook page.
-  import type { ComputedSheet } from "../engine";
+  import { computeSheet, type ComputedSheet } from "../engine";
   import type { Character } from "../engine/character";
   import { activeTraits, buildAncestry, buildClass, emptyBuild, filterLabel, grantedFeatures, levelGains, optionChoices, pickable, pickGrants, subclassFeatures, type Build } from "../engine/build";
   import RulesText from "./RulesText.svelte";
@@ -10,7 +10,7 @@
   import PickList from "./PickList.svelte";
   import OptionPicker from "./OptionPicker.svelte";
 
-  let { character, sheet, editable, onchange, ongo }: {
+  let { character, sheet, editable, onchange: save, ongo }: {
     character: Character;
     sheet: ComputedSheet;
     editable: boolean;
@@ -18,6 +18,19 @@
     ongo: (tab: "Main" | "Skills") => void;
   } = $props();
 
+  // Resources that were full stay full when the creator raises their maximum
+  // (so a brand new character starts with full HP, Stamina, Mana and Rest Points).
+  const RES = [["hp", "hp.max"], ["sp", "sp.max"], ["mp", "mp.max"], ["restPoints", "restPoints.max"]] as const;
+  function onchange(next: Character) {
+    const after = computeSheet(next).values;
+    const r = { ...next.resources } as Record<string, number>;
+    let changed = false;
+    for (const [k, m] of RES) {
+      const was = sheet.values[m] ?? 0;
+      if ((character.resources as unknown as Record<string, number>)[k] === was && r[k] === was && after[m] !== undefined && after[m] !== was) { r[k] = after[m]; changed = true; }
+    }
+    save(changed ? { ...next, resources: r as unknown as Character["resources"] } : next);
+  }
   const rs = $derived(sheet.ruleset);
   const pack = $derived(rs.pack!);
   const b = $derived(character.build);

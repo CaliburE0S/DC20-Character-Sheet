@@ -50,7 +50,7 @@
             <div class="opts">
               {#if it.o.plain}<span class="small"><span class="muted">{it.o.label}:</span> {opts.map((o) => pack!.items[o].n + ((character.build?.n?.[o] ?? 1) > 1 ? ` ×${character.build?.n?.[o]}` : "")).join(", ") || "not chosen"}</span>
               {:else}
-                <div class="small muted">{it.o.label}{opts.length === 1 ? "" : "s"}:{#if !opts.length} not chosen (Build tab){/if}</div>
+                <div class="small muted">{it.o.label}{opts.length === 1 ? "" : "s"}:{#if !opts.length}&nbsp;not chosen yet (Build tab){/if}</div>
                 {#each opts as o (o)}<div><RulesText pack={pack!} id={o} />{#if (character.build?.n?.[o] ?? 1) > 1}<span class="small"> ×{character.build?.n?.[o]}</span>{/if}</div>{/each}
               {/if}
             </div>
