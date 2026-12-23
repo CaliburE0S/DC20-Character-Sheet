@@ -49,11 +49,28 @@ export async function getBook(book: string): Promise<RulesBook | null> {
   if (memory.has(book)) return memory.get(book)!;
   try {
     const b = await idb<RulesBook | undefined>("readonly", (s) => s.get(book));
-    if (b) memory.set(book, b);
-    return b ?? null;
-  } catch {
-    return null;
-  }
+    if (b) { memory.set(book, b); return b; }
+  } catch { /* fall through */ }
+  return fromSite(book);
+}
+
+/**
+ * The owner can also put the file on the site itself, as
+ * public/rules/rules-text.json in the repository (their choice to publish it).
+ * Checked once per page; used when its book matches.
+ */
+export const SITE_FILE = "rules/rules-text.json";
+let siteTried: Promise<RulesBook | null> | null = null;
+function fromSite(book: string): Promise<RulesBook | null> {
+  siteTried ??= fetch(new URL(SITE_FILE, document.baseURI).href, { cache: "no-cache" })
+    .then((r) => (r.ok ? r.text() : null))
+    .then((t) => (t ? parseBookFile(t) : null))
+    .catch(() => null);
+  return siteTried.then((b) => {
+    if (!b || b.book !== book) return null;
+    memory.set(book, b);
+    return b;
+  });
 }
 
 async function saveBook(b: RulesBook) {

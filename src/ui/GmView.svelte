@@ -217,7 +217,7 @@
 
   <details>
     <summary>Rules text {bookCount ? `(loaded, ${bookCount} entries)` : "(not loaded)"}</summary>
-    <p class="muted small">The full text of traits, features, talents, maneuvers and spells for the 0.11 creator comes from a rules text file made from your rulebook. It isn't part of the app. Load it once here: it stays in this browser, and players' sheets get a copy from you the first time they open a text while you're in the room.</p>
+    <p class="muted small">The full text of traits, features, talents, maneuvers and spells for the 0.11 creator comes from a rules text file made from your rulebook. Load it once here: it stays in this browser, and players' sheets get a copy from you the first time they open a text while you're in the room. (If the file is on the site as rules/rules-text.json, every sheet uses that and you don't need to load anything.)</p>
     <div class="row opt">
       <label class="btn">Load rules text file <input type="file" accept=".json,application/json" hidden onchange={pickBook} /></label>
       {#if bookCount}
