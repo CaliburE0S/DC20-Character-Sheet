@@ -639,6 +639,22 @@ for fid, spec in OPTIONS.items():
             option_text[oid] = body
         ids.append(oid)
     it["o"] = {"n": spec["n"], "label": spec["label"], "items": ids, **({"plain": True} if spec["style"] == "names" else {})}
+# Starting Equipment of each class (on its class table page); the text goes in the text file.
+for name, tpage, fpage, *_ in CLASSES:
+    for pn in range(tpage, fpage + 1):
+        if any(k == "H2" and t == "Starting Equipment" for k, t, _ in stream(pn)):
+            sid = f"start.{slug(name)}"
+            items[sid] = {"n": f"{name} starting equipment", "p": pn, "t": "start"}
+            b = block("Starting Equipment", pn, HEADINGS)
+            if b:  # class table cells that spill into the block show up as tips
+                option_text[sid] = re.sub(r'<p class="tip">[^<]*(?:Points Known|Features)[^<]*</p>', "", to_html(b))
+            for c in classes:
+                if c["name"] == name:
+                    c["start"] = sid
+            break
+    else:
+        raise SystemExit(f"no Starting Equipment for {name}")
+
 # Talents you can take more than once (their text says so).
 for tid in [t[0] for t in talents]:
     b = block(items[tid]["n"], items[tid]["p"], HEADINGS)
@@ -667,7 +683,7 @@ if TEXT_OUT:
     texts, missing = {}, []
     for id_, it in items.items():
         t = it["t"]
-        if t in ("class-entry", "ancestry", "path", "option") or id_.startswith(("sub.paragon", "sf.paragon")):
+        if t in ("class-entry", "ancestry", "path", "option", "start") or id_.startswith(("sub.paragon", "sf.paragon")):
             continue
         if t == "trait":
             stop = lambda k, x: k.startswith("H") or (k == "B" and re.match(r"^\(-?\d+\) [^:]+:", x))

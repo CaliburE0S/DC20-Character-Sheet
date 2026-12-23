@@ -64,6 +64,8 @@ export interface PackClass {
   /** features each subclass grants by level, once it's picked */
   subclasses?: { id: string; features: { level: number; items: string[] }[] }[];
   spellList?: PickFilter;
+  /** pack item whose text is the class's Starting Equipment */
+  start?: string;
 }
 export interface PackAncestry { id: string; name: string; points: number; traits: { id: string; cost: number; mandatory: boolean }[] }
 export interface Pack {

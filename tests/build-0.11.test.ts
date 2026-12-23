@@ -227,3 +227,17 @@ describe("0.11 point conversions", () => {
     expect(c["points.language.max"]).toBe(base["points.language.max"] + 2);
   });
 });
+
+describe("0.11 equipment tables", () => {
+  it("weapons, armor and shields from p. 165-171 fill in their numbers", async () => {
+    const { fromCatalog } = await import("../src/engine/equipment");
+    const cat = dc20_0_11.equipment!;
+    expect(cat.weapons.length).toBeGreaterThan(50);
+    const i = cat.weapons.findIndex((w) => w.n === "Greataxe");
+    expect(fromCatalog(cat, `weapons:${i}`)).toMatchObject({ kind: "weapon", damage: "2 slashing" });
+    const sh = cat.shields.findIndex((s) => s.n === "Heater Shield");
+    const c = hero({ equipment: [fromCatalog(cat, `shields:${sh}`)!] });
+    expect(v(c).pd).toBe(v(hero()).pd + 1);
+    expect(dc20_0_11.pack!.classes.every((x) => x.start && pack.items[x.start])).toBe(true);
+  });
+});

@@ -1,8 +1,10 @@
 <script lang="ts">
   import { newEquipment, type Equipment } from "../engine/character";
+  import { fromCatalog, type CatalogRef, type EquipmentCatalog } from "../engine/equipment";
 
   // Equipped gear. Bonuses entered here feed the rules engine while equipped.
-  let { equipment, editable, onchange }: {
+  let { equipment, editable, onchange, catalog }: {
+    catalog?: EquipmentCatalog;
     equipment: Equipment[];
     editable: boolean;
     onchange: (e: Equipment[]) => void;
@@ -13,6 +15,12 @@
   }
   const num = (raw: string) => { const n = Number(raw); return Number.isFinite(n) ? Math.trunc(n) : 0; };
   const KINDS: Equipment["kind"][] = ["armor", "shield", "weapon", "other"];
+  function addFrom(ref: string) {
+    if (!catalog || !ref) return;
+    const e = fromCatalog(catalog, ref as CatalogRef);
+    if (e) onchange([...equipment, e]);
+  }
+  const weaponGroups = $derived(catalog ? [...new Set(catalog.weapons.map((w) => `${w.ranged ? "Ranged" : "Melee"}, ${w.hands}`))] : []);
 </script>
 
 {#each equipment as e, i (e.id)}
@@ -37,6 +45,19 @@
     </div>
   </div>
 {/each}
+{#if editable && catalog}
+  <select class="pick" value="" onchange={(e) => { addFrom(e.currentTarget.value); e.currentTarget.value = ""; }}>
+    <option value="">+ Add from the rulebook (damage and defenses filled in)…</option>
+    {#each weaponGroups as g}
+      <optgroup label="Weapons: {g}">
+        {#each catalog.weapons as w, i}{#if `${w.ranged ? "Ranged" : "Melee"}, ${w.hands}` === g}<option value="weapons:{i}">{w.n} ({w.damage}{w.props ? `; ${w.props}` : ""})</option>{/if}{/each}
+      </optgroup>
+    {/each}
+    <optgroup label="Armor">{#each catalog.armor as a, i}<option value="armor:{i}">{a.n} (PD +{a.pd}, AD +{a.ad}{a.res ? `; ${a.res}` : ""})</option>{/each}</optgroup>
+    <optgroup label="Shields">{#each catalog.shields as s, i}<option value="shields:{i}">{s.n} (PD +{s.pd}, AD +{s.ad}{s.props ? `; ${s.props}` : ""})</option>{/each}</optgroup>
+    <optgroup label="Spell Focuses">{#each catalog.focuses as f, i}<option value="focuses:{i}">{f.n} ({f.props})</option>{/each}</optgroup>
+  </select>
+{/if}
 {#if editable}
   <div class="row">
     <button onclick={() => onchange([...equipment, newEquipment("weapon")])}>+ Weapon</button>
@@ -57,4 +78,5 @@
   label input[type="number"] { width: 60px; }
   .dmg { flex: 1; }
   .notes { flex: 1.4; }
+  .pick { width: 100%; margin-bottom: 6px; }
 </style>

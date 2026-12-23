@@ -8,6 +8,7 @@
   import EquipmentList from "./EquipmentList.svelte";
   import FeatureList from "./FeatureList.svelte";
   import CreatorItems from "./CreatorItems.svelte";
+  import RulesText from "./RulesText.svelte";
   import type { RollRequest } from "./roll";
   import ConditionList from "./ConditionList.svelte";
   import HelpTab from "./HelpTab.svelte";
@@ -287,8 +288,12 @@
     <p class="muted small">Bonuses and penalties from items, features or homebrew. They flow into everything calculated from the stat.</p>
     <ModifierList modifiers={character.modifiers} ruleset={rs} {editable} onchange={(m) => set("modifiers", m)} />
   {:else if tab === "Gear"}
+    {#if rs.pack && character.build?.class}
+      {@const startId = rs.pack.classes.find((x) => x.id === character.build?.class)?.start}
+      {#if startId}<div class="start"><RulesText pack={rs.pack} id={startId} /> <span class="muted small">what you begin with: add it below</span></div>{/if}
+    {/if}
     <h2>Equipped</h2>
-    <EquipmentList equipment={character.equipment} {editable} onchange={(e) => set("equipment", e)} />
+    <EquipmentList equipment={character.equipment} {editable} onchange={(e) => set("equipment", e)} catalog={rs.equipment} />
     <h2>Items</h2>
     <ItemSlots items={character.items} {editable} onchange={(items) => set("items", items)} />
   {:else if tab === "Help"}
@@ -339,6 +344,7 @@
   .skillval { min-width: 44px; text-align: center; font-weight: 600; }
   .skillval.ov { color: var(--warn); }
   .passive { min-width: 26px; text-align: center; font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 4px; }
+  .start { border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; margin: 8px 0; font-size: 12px; }
   .trades { margin-top: 12px; }
   .trades summary { cursor: pointer; color: var(--muted); margin-bottom: 6px; }
   .attr .sp { flex-direction: row; align-items: center; gap: 4px; font-size: 11px; white-space: nowrap; }

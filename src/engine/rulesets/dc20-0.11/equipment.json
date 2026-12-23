@@ -1,0 +1,767 @@
+{
+"source": "DC20 Core Rules Beta 0.11",
+"weapons": [
+{
+"n": "Sickle",
+"style": "Axe",
+"hands": "One-Handed",
+"ranged": false,
+"damage": "1 slashing",
+"props": "Quick Draw, Toss",
+"range": "5/10",
+"p": 170
+},
+{
+"n": "Hand Axe",
+"style": "Axe",
+"hands": "One-Handed",
+"ranged": false,
+"damage": "1 slashing",
+"props": "Quick Draw, Toss",
+"range": "5/10",
+"p": 170
+},
+{
+"n": "Throwing Star",
+"style": "Axe",
+"hands": "One-Handed",
+"ranged": false,
+"damage": "1 slashing",
+"props": "Quick Draw, Toss",
+"range": "5/10",
+"p": 170
+},
+{
+"n": "Battleaxe",
+"style": "Axe",
+"hands": "One-Handed",
+"ranged": false,
+"damage": "1 (2) slashing",
+"props": "Impact",
+"range": "1",
+"p": 170
+},
+{
+"n": "Brass Knuckles",
+"style": "Fist",
+"hands": "One-Handed",
+"ranged": false,
+"damage": "1 bludgeoning",
+"props": "Quick Draw, Pinpoint",
+"range": "1",
+"p": 170
+},
+{
+"n": "Push Dagger",
+"style": "Fist",
+"hands": "One-Handed",
+"ranged": false,
+"damage": "1 piercing",
+"props": "Pinpoint, Silent",
+"range": "1",
+"p": 170
+},
+{
+"n": "Boulder Gauntlet",
+"style": "Fist/Hammer",
+"hands": "One-Handed",
+"ranged": false,
+"damage": "1 bludgeoning",
+"props": "Guard, Multi-Faceted",
+"range": "1",
+"p": 170
+},
+{
+"n": "Throwing Hammer",
+"style": "Hammer",
+"hands": "One-Handed",
+"ranged": false,
+"damage": "1 bludgeoning",
+"props": "Quick Draw, Toss",
+"range": "5/10",
+"p": 170
+},
+{
+"n": "Boomerang",
+"style": "Hammer",
+"hands": "One-Handed",
+"ranged": false,
+"damage": "1 bludgeoning",
+"props": "Toss, Returning",
+"range": "5/10",
+"p": 170
+},
+{
+"n": "Mace",
+"style": "Hammer",
+"hands": "One-Handed",
+"ranged": false,
+"damage": "1 (2) bludgeoning",
+"props": "Impact",
+"range": "1",
+"p": 170
+},
+{
+"n": "Mining Pick",
+"style": "Pick",
+"hands": "One-Handed",
+"ranged": false,
+"damage": "1 (2) piercing",
+"props": "Impact",
+"range": "1",
+"p": 170
+},
+{
+"n": "Long Spear",
+"style": "Spear",
+"hands": "One-Handed",
+"ranged": false,
+"damage": "1 piercing",
+"props": "Reach",
+"range": "2",
+"p": 170
+},
+{
+"n": "Dart",
+"style": "Spear",
+"hands": "One-Handed",
+"ranged": false,
+"damage": "1 piercing",
+"props": "Quick Draw, Toss",
+"range": "5/10",
+"p": 170
+},
+{
+"n": "Javelin",
+"style": "Spear",
+"hands": "One-Handed",
+"ranged": false,
+"damage": "1 piercing",
+"props": "Thrown",
+"range": "10/20",
+"p": 170
+},
+{
+"n": "Baton",
+"style": "Staff",
+"hands": "One-Handed",
+"ranged": false,
+"damage": "1 bludgeoning",
+"props": "Guard, Quick Draw",
+"range": "1",
+"p": 170
+},
+{
+"n": "Throwing Dagger",
+"style": "Sword",
+"hands": "One-Handed",
+"ranged": false,
+"damage": "1 slashing",
+"props": "Quick Draw, Toss",
+"range": "5/10",
+"p": 170
+},
+{
+"n": "Dagger",
+"style": "Sword",
+"hands": "One-Handed",
+"ranged": false,
+"damage": "1 slashing",
+"props": "Pinpoint, Silent",
+"range": "1",
+"p": 170
+},
+{
+"n": "Short Sword",
+"style": "Sword",
+"hands": "One-Handed",
+"ranged": false,
+"damage": "1 slashing",
+"props": "Guard, Pinpoint",
+"range": "1",
+"p": 170
+},
+{
+"n": "Bastard Sword",
+"style": "Sword",
+"hands": "One-Handed",
+"ranged": false,
+"damage": "1 (2) slashing",
+"props": "Impact",
+"range": "1",
+"p": 170
+},
+{
+"n": "Rapier",
+"style": "Sword/Spear",
+"hands": "One-Handed",
+"ranged": false,
+"damage": "1 slashing/piercing",
+"props": "Guard, Multi-Faceted",
+"range": "1",
+"p": 170
+},
+{
+"n": "Whip",
+"style": "Whip",
+"hands": "One-Handed",
+"ranged": false,
+"damage": "1 slashing",
+"props": "Reach",
+"range": "2",
+"p": 170
+},
+{
+"n": "Morningstar",
+"style": "Hammer/Pick",
+"hands": "Versatile",
+"ranged": false,
+"damage": "1 bludgeoning/piercing",
+"props": "Versatile, Multi-Faceted",
+"range": "1",
+"p": 170
+},
+{
+"n": "Warhammer",
+"style": "Hammer/Pick",
+"hands": "Versatile",
+"ranged": false,
+"damage": "1 bludgeoning/piercing",
+"props": "Versatile, Multi-Faceted",
+"range": "1",
+"p": 170
+},
+{
+"n": "Flail",
+"style": "Hammer/Whip",
+"hands": "Versatile",
+"ranged": false,
+"damage": "1 bludgeoning/slashing",
+"props": "Versatile, Multi-Faceted",
+"range": "1",
+"p": 170
+},
+{
+"n": "Pickaxe",
+"style": "Pick",
+"hands": "Versatile",
+"ranged": false,
+"damage": "1 piercing",
+"props": "Versatile, Pinpoint",
+"range": "1",
+"p": 170
+},
+{
+"n": "Spear",
+"style": "Spear",
+"hands": "Versatile",
+"ranged": false,
+"damage": "1 piercing",
+"props": "Versatile, Toss",
+"range": "5/10",
+"p": 170
+},
+{
+"n": "Bo Staff",
+"style": "Staff",
+"hands": "Versatile",
+"ranged": false,
+"damage": "1 bludgeoning",
+"props": "Versatile, Guard",
+"range": "1",
+"p": 170
+},
+{
+"n": "Long Sword",
+"style": "Sword",
+"hands": "Versatile",
+"ranged": false,
+"damage": "1 slashing",
+"props": "Versatile, Guard",
+"range": "1",
+"p": 170
+},
+{
+"n": "Bull Whip",
+"style": "Whip",
+"hands": "Versatile",
+"ranged": false,
+"damage": "1 slashing",
+"props": "Versatile, Pinpoint, Reach, Unwieldy",
+"range": "2",
+"p": 170
+},
+{
+"n": "Greataxe",
+"style": "Axe",
+"hands": "Two-Handed",
+"ranged": false,
+"damage": "2 slashing",
+"props": "Two-Handed, Heavy",
+"range": "1",
+"p": 170
+},
+{
+"n": "War Scythe",
+"style": "Axe",
+"hands": "Two-Handed",
+"ranged": false,
+"damage": "2 slashing",
+"props": "Two-Handed, Heavy, Reach, Unwieldy",
+"range": "2",
+"p": 170
+},
+{
+"n": "Halberd",
+"style": "Axe/Pick/Spear",
+"hands": "Two-Handed",
+"ranged": false,
+"damage": "1 slashing/piercing",
+"props": "Two-Handed, Guard, Multi-Faceted x2, Reach, Unwieldy",
+"range": "2",
+"p": 170
+},
+{
+"n": "Maul",
+"style": "Hammer",
+"hands": "Two-Handed",
+"ranged": false,
+"damage": "2 bludgeoning",
+"props": "Two-Handed, Heavy",
+"range": "1",
+"p": 170
+},
+{
+"n": "Ball & Chain",
+"style": "Hammer",
+"hands": "Two-Handed",
+"ranged": false,
+"damage": "1 (2) bludgeoning/slashing",
+"props": "Two-Handed, Toss, Impact",
+"range": "5/10",
+"p": 170
+},
+{
+"n": "Great Boomerang",
+"style": "Hammer",
+"hands": "Two-Handed",
+"ranged": false,
+"damage": "1 bludgeoning",
+"props": "Two-Handed, Thrown, Returning",
+"range": "10/20",
+"p": 170
+},
+{
+"n": "War Flail",
+"style": "Hammer/Whip",
+"hands": "Two-Handed",
+"ranged": false,
+"damage": "1 (2) bludgeoning/slashing",
+"props": "Two-Handed, Impact, Multi-Faceted",
+"range": "1",
+"p": 170
+},
+{
+"n": "Meteor Hammer",
+"style": "Hammer/Whip",
+"hands": "Two-Handed",
+"ranged": false,
+"damage": "1 (2) bludgeoning/slashing",
+"props": "Two-Handed, Impact, Multi-Faceted, Reach, Unwieldy",
+"range": "2",
+"p": 170
+},
+{
+"n": "Warpick",
+"style": "Pick",
+"hands": "Two-Handed",
+"ranged": false,
+"damage": "1 (2) piercing",
+"props": "Two-Handed, Impact, Pinpoint",
+"range": "1",
+"p": 170
+},
+{
+"n": "Pike",
+"style": "Spear",
+"hands": "Two-Handed",
+"ranged": false,
+"damage": "2 piercing",
+"props": "Two-Handed, Heavy, Reach, Impact, Unwieldy",
+"range": "2",
+"p": 170
+},
+{
+"n": "Quarterstaff",
+"style": "Staff",
+"hands": "Two-Handed",
+"ranged": false,
+"damage": "1 bludgeoning",
+"props": "Two-Handed, Guard, Reach",
+"range": "2",
+"p": 170
+},
+{
+"n": "Great Sword",
+"style": "Sword",
+"hands": "Two-Handed",
+"ranged": false,
+"damage": "2 slashing",
+"props": "Two-Handed, Heavy",
+"range": "1",
+"p": 170
+},
+{
+"n": "Glaive",
+"style": "Sword",
+"hands": "Two-Handed",
+"ranged": false,
+"damage": "1 (2) slashing",
+"props": "Two-Handed, Impact, Reach, Unwieldy",
+"range": "2",
+"p": 170
+},
+{
+"n": "Great Whip",
+"style": "Whip",
+"hands": "Two-Handed",
+"ranged": false,
+"damage": "1 (2) slashing",
+"props": "Two-Handed, Impact, Reach, Unwieldy",
+"range": "2",
+"p": 170
+},
+{
+"n": "Hand Crossbow",
+"style": "Crossbow",
+"hands": "One-Handed",
+"ranged": true,
+"damage": "2 piercing",
+"props": "Ammo, Reload, Deft",
+"range": "15/45",
+"p": 171
+},
+{
+"n": "Hand Stonebow",
+"style": "Crossbow/Sling",
+"hands": "One-Handed",
+"ranged": true,
+"damage": "2 bludgeoning/piercing",
+"props": "Ammo, Reload, Multi-Faceted",
+"range": "15/45",
+"p": 171
+},
+{
+"n": "Sling",
+"style": "Sling",
+"hands": "One-Handed",
+"ranged": true,
+"damage": "1 bludgeoning",
+"props": "Ammo, Quick Draw",
+"range": "15/45",
+"p": 171
+},
+{
+"n": "Shortbow",
+"style": "Bow",
+"hands": "Two-Handed",
+"ranged": true,
+"damage": "1 piercing",
+"props": "Two-Handed, Ammo, Pinpoint, Silent",
+"range": "15/45",
+"p": 171
+},
+{
+"n": "Longbow",
+"style": "Bow",
+"hands": "Two-Handed",
+"ranged": true,
+"damage": "1 (2) piercing",
+"props": "Two-Handed, Ammo, Impact, Long-Ranged, Cumbersome",
+"range": "30/90",
+"p": 171
+},
+{
+"n": "Greatbow",
+"style": "Bow",
+"hands": "Two-Handed",
+"ranged": true,
+"damage": "2 piercing",
+"props": "Two-Handed, Ammo, Heavy, Cumbersome",
+"range": "15/45",
+"p": 171
+},
+{
+"n": "Blowgun (Needle)",
+"style": "Crossbow",
+"hands": "Two-Handed",
+"ranged": true,
+"damage": "1 piercing",
+"props": "Two-Handed, Ammo, Deft, Silent",
+"range": "15/45",
+"p": 171
+},
+{
+"n": "Light Crossbow",
+"style": "Crossbow",
+"hands": "Two-Handed",
+"ranged": true,
+"damage": "2 piercing",
+"props": "Two-Handed, Ammo, Reload, Deft, Pinpoint",
+"range": "15/45",
+"p": 171
+},
+{
+"n": "Heavy Crossbow",
+"style": "Crossbow",
+"hands": "Two-Handed",
+"ranged": true,
+"damage": "2 (3) piercing",
+"props": "Two-Handed, Ammo, Reload, Deft, Impact, Cumbersome",
+"range": "15/45",
+"p": 171
+},
+{
+"n": "Light Ballista",
+"style": "Crossbow",
+"hands": "Two-Handed",
+"ranged": true,
+"damage": "3 piercing",
+"props": "Two-Handed, Ammo, Reload, Heavy, Cumbersome",
+"range": "15/45",
+"p": 171
+},
+{
+"n": "Stonebow",
+"style": "Crossbow/Sling",
+"hands": "Two-Handed",
+"ranged": true,
+"damage": "2 (3) bludgeoning/piercing",
+"props": "Two-Handed, Ammo, Reload, Impact, Multi-Faceted, Cumbersome",
+"range": "15/45",
+"p": 171
+},
+{
+"n": "Slingshot",
+"style": "Sling",
+"hands": "Two-Handed",
+"ranged": true,
+"damage": "1 (2) bludgeoning",
+"props": "Two-Handed, Ammo, Impact",
+"range": "15/45",
+"p": 171
+},
+{
+"n": "War Sling",
+"style": "Sling",
+"hands": "Two-Handed",
+"ranged": true,
+"damage": "2 bludgeoning",
+"props": "Two-Handed, Ammo, Heavy, Cumbersome",
+"range": "15/45",
+"p": 171
+}
+],
+"armor": [
+{
+"n": "Light Armor (Defensive)",
+"heavy": false,
+"pd": 1,
+"ad": 1,
+"p": 165
+},
+{
+"n": "Light Armor (Deflecting)",
+"heavy": false,
+"pd": 2,
+"ad": 0,
+"p": 165
+},
+{
+"n": "Light Armor (Fortified)",
+"heavy": false,
+"pd": 0,
+"ad": 2,
+"p": 165
+},
+{
+"n": "Light Armor (Insulated)",
+"heavy": false,
+"pd": 0,
+"ad": 0,
+"res": "Limited Elemental Resistance",
+"p": 165
+},
+{
+"n": "Heavy Armor (Defensive, Deflecting)",
+"heavy": true,
+"pd": 2,
+"ad": 1,
+"p": 165
+},
+{
+"n": "Heavy Armor (Defensive, Fortified)",
+"heavy": true,
+"pd": 1,
+"ad": 2,
+"p": 165
+},
+{
+"n": "Heavy Armor (Defensive, Insulated)",
+"heavy": true,
+"pd": 1,
+"ad": 0,
+"res": "Limited Elemental Resistance",
+"p": 165
+},
+{
+"n": "Heavy Armor (Fortified, Insulated)",
+"heavy": true,
+"pd": 0,
+"ad": 1,
+"res": "Limited Elemental Resistance",
+"p": 165
+},
+{
+"n": "Heavy Armor (Tempered)",
+"heavy": true,
+"pd": 0,
+"ad": 0,
+"res": "Limited Physical Resistance",
+"p": 165
+}
+],
+"shields": [
+{
+"n": "Heater Shield",
+"pd": 1,
+"ad": 1,
+"p": 166
+},
+{
+"n": "Buckler",
+"pd": 2,
+"ad": 0,
+"p": 166
+},
+{
+"n": "Tower Shield",
+"pd": 0,
+"ad": 2,
+"p": 166
+},
+{
+"n": "Crescent Shield",
+"pd": 1,
+"ad": 0,
+"props": "Grasp",
+"p": 166
+},
+{
+"n": "Round Shield",
+"pd": 0,
+"ad": 1,
+"props": "Toss",
+"p": 166
+},
+{
+"n": "Kite Shield",
+"pd": 0,
+"ad": 1,
+"props": "Mounted",
+"p": 166
+}
+],
+"focuses": [
+{
+"n": "Ceremonial Dagger",
+"props": "Close Quarters",
+"p": 167
+},
+{
+"n": "Doll",
+"props": "Silent",
+"p": 167
+},
+{
+"n": "Holy Medallion",
+"props": "Amplify",
+"p": 167
+},
+{
+"n": "Relic",
+"props": "Amplify",
+"p": 167
+},
+{
+"n": "Orb",
+"props": "Channeling",
+"p": 167
+},
+{
+"n": "Ritual Bell",
+"props": "Reactive",
+"p": 167
+},
+{
+"n": "Rod",
+"props": "Reach",
+"p": 167
+},
+{
+"n": "Totem",
+"props": "Protective",
+"p": 167
+},
+{
+"n": "Tuning Fork",
+"props": "Long-Ranged",
+"p": 167
+},
+{
+"n": "Wand",
+"props": "Vicious",
+"p": 167
+},
+{
+"n": "Censer",
+"props": "Two-Handed, Amplify x2",
+"p": 167
+},
+{
+"n": "Grimoire",
+"props": "Two-Handed, Vicious x2",
+"p": 167
+},
+{
+"n": "Inscribed Tablet",
+"props": "Two-Handed, Amplify, Protective",
+"p": 167
+},
+{
+"n": "Mage Staff",
+"props": "Two-Handed, Powerful, Provoking",
+"p": 167
+},
+{
+"n": "Twin Crystals",
+"props": "Two-Handed, Powerful, Provoking",
+"p": 167
+},
+{
+"n": "Magical Instrument",
+"props": "Two-Handed, Long-Ranged, Reactive",
+"p": 167
+},
+{
+"n": "Runed Gloves",
+"props": "Two-Handed, Close Quarters, Reach",
+"p": 167
+},
+{
+"n": "Tarot Deck",
+"props": "Two-Handed, Channeling x2",
+"p": 167
+}
+]
+}

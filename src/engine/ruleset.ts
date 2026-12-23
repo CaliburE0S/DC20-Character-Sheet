@@ -1,4 +1,5 @@
 import type { Calc } from "./calc";
+import type { EquipmentCatalog } from "./equipment";
 import type { Character } from "./character";
 import type { BuildRules, Pack } from "./build";
 
@@ -74,6 +75,8 @@ export interface Ruleset {
   conditions: ConditionDef[];
   /** Compendium index for the character creator (names and numbers only). */
   pack?: Pack;
+  /** weapons, armor, shields and focuses from the rulebook's tables */
+  equipment?: EquipmentCatalog;
   buildRules?: BuildRules;
   /** Attack outcome rules (ported from dc20rpg, not invented). */
   attackRules: AttackRules;
