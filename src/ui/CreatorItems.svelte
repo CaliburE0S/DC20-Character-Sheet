@@ -4,7 +4,7 @@
   // Martial Check), plus their cost and range.
   import type { ComputedSheet } from "../engine";
   import type { Character } from "../engine/character";
-  import { activeTraits, grantedFeatures, subclassFeatures } from "../engine/build";
+  import { activeTraits, grantedFeatures, pickedOptions, subclassFeatures } from "../engine/build";
   import RulesText from "./RulesText.svelte";
   let { character, sheet, only = null, onroll }: {
     character: Character;
@@ -45,6 +45,16 @@
         <div class="grow">
           <RulesText pack={pack!} {id} />
           {#if it.cost || it.range}<span class="muted small meta">{[it.cost, it.range].filter(Boolean).join(" · ")}</span>{/if}
+          {#if it.o}
+            {@const opts = pickedOptions(character, rs, id)}
+            <div class="opts">
+              {#if it.o.plain}<span class="small"><span class="muted">{it.o.label}:</span> {opts.map((o) => pack!.items[o].n).join(", ") || "not chosen"}</span>
+              {:else}
+                <div class="small muted">{it.o.label}{opts.length === 1 ? "" : "s"}:{#if !opts.length} not chosen (Build tab){/if}</div>
+                {#each opts as o (o)}<div><RulesText pack={pack!} id={o} /></div>{/each}
+              {/if}
+            </div>
+          {/if}
         </div>
         {#if onroll && (g.key === "spells" || g.key === "maneuvers")}
           <button class="roll" title="Opens the Dice window with the {g.key === "spells" ? "Spell" : "Martial"} Check ready" onclick={() => onroll(it.n, g.key === "spells" ? "spell" : "maneuver")}>
@@ -62,6 +72,7 @@
   .item { display: flex; gap: 6px; align-items: flex-start; }
   .grow { flex: 1; min-width: 0; }
   .meta { margin-left: 6px; }
+  .opts { margin: 1px 0 4px 12px; padding-left: 8px; border-left: 2px solid var(--line); }
   .small { font-size: 11px; }
   .roll { padding: 1px 8px; font-size: 12px; white-space: nowrap; }
 </style>

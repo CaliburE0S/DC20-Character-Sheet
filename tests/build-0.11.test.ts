@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { computeSheet } from "../src/engine";
 import { createCharacter, type Character } from "../src/engine/character";
-import { grantedFeatures, levelGains } from "../src/engine/build";
+import { grantedFeatures, levelGains, optionChoices } from "../src/engine/build";
 import { dc20_0_11 } from "../src/engine/rulesets/dc20-0.11";
 
 // Worked examples for the 0.11 creator, from the rulebook class tables (p. 222-283).
@@ -134,5 +134,47 @@ describe("0.11 spell and maneuver limits", () => {
     expect([...pickable(c, dc20_0_11, "maneuvers")].length).toBe(3); // the wrong pick doesn't use up the grant
     const ok = hero({}, { class: cls("Wizard").id, ancestry: dwarf.id, traits: [dm] });
     expect([...pickable(ok, dc20_0_11, "maneuvers")].map((x) => pack.items[x].n).sort()).toEqual(["Brace", "Recover", "Resolve"]);
+  });
+});
+
+describe("0.11 options inside features", () => {
+  it("features that ask for a choice list their options", () => {
+    const stance = pack.items["c.monk.monk-stance"].o!;
+    expect(stance.n).toBe(2);
+    expect(stance.items.map((id) => pack.items[id].n)).toEqual(["Bear Stance", "Bull Stance", "Cobra Stance", "Eagle Stance", "Gazelle Stance",
+      "Mantis Stance", "Mongoose Stance", "Scorpion Stance", "Turtle Stance", "Wolf Stance"]);
+    expect(pack.items["c.cleric.divine-domain"].o!.n).toBe(2);
+    expect(pack.items["c.warlock.pact-boon"].o!.items).toHaveLength(4);
+    expect(pack.items["c.spellblade.spellblade-disciplines"].o!.items).toHaveLength(8);
+    expect(pack.items["c.hunter.favored-terrain"].o!.items).toHaveLength(10);
+    for (const it of Object.values(pack.items)) for (const id of it.o?.items ?? []) expect(id.length).toBeLessThan(40);
+  });
+
+  it("only picked options' numbers apply; stance benefits never do", () => {
+    const monk = hero({}, { class: cls("Monk").id, picks: ["o.monk-stance.gazelle-stance", "o.monk-stance.wolf-stance"] });
+    const base = hero({}, { class: cls("Monk").id });
+    expect(v(monk).speed).toBe(v(base).speed);
+    const cleric = (picks: string[]) => hero({}, { class: cls("Cleric").id, picks });
+    expect(v(cleric(["o.divine-domain.peace"]))["hp.max"]).toBe(v(cleric([]))["hp.max"] + 1);
+    expect(v(cleric(["o.divine-domain.knowledge"]))["points.skill.max"]).toBe(v(cleric([]))["points.skill.max"] + 4);
+    // An option of a feature the character doesn't have does nothing.
+    expect(v(hero({}, { picks: ["o.divine-domain.peace"] }))["hp.max"]).toBe(v(hero())["hp.max"]);
+  });
+
+  it("limits, talents that add picks, and warnings", () => {
+    const c = hero({ level: 4 }, { class: cls("Monk").id, picks: ["o.monk-stance.bear-stance", "o.monk-stance.bull-stance", "o.monk-stance.cobra-stance"] });
+    expect(optionChoices(c, dc20_0_11).find((o) => o.id === "c.monk.monk-stance")).toMatchObject({ max: 2 });
+    expect(computeSheet(c).warnings.join(" ")).toMatch(/Monk Stance: 3 Monk Stances chosen, 2 allowed/);
+    const t = { ...c, build: { ...c.build!, picks: [...c.build!.picks, "t.monk.expanded-stances"] } };
+    expect(optionChoices(t, dc20_0_11).find((o) => o.id === "c.monk.monk-stance")).toMatchObject({ max: 6 });
+    expect(computeSheet(t).warnings.join(" ")).not.toMatch(/Monk Stance/);
+  });
+
+  it("option grants: Pact Weapon maneuvers, Wizard school spells", () => {
+    const w = hero({}, { class: cls("Warlock").id, picks: ["o.pact-boon.pact-weapon"] });
+    const g = pickGrants(w, dc20_0_11, "maneuvers").grants.find((x) => x.from === "Pact Weapon")!;
+    expect(g).toMatchObject({ n: 2, filter: { types: ["Attack"] } });
+    const wiz = hero({}, { class: cls("Wizard").id, picks: ["o.spell-school-ini.astromancy"] });
+    expect(pickGrants(wiz, dc20_0_11, "spells").grants.find((x) => x.from === "Spell School Initiate")!.filter).toEqual({ schools: ["Astromancy"] });
   });
 });

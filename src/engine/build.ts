@@ -22,6 +22,8 @@ export interface PickFilter {
   list?: boolean;
   /** a limit the sheet can't check (shown to the player) */
   note?: string;
+  /** the schools are the options picked under the granting feature (Spell School Initiate) */
+  optSchools?: boolean;
   /** a Spell List where the player picks sources or schools */
   choose?: { kind: "sources" | "schools"; n: number };
 }
@@ -43,6 +45,12 @@ export interface PackItem {
   range?: string;
   /** spells/maneuvers this item lets you learn, with their limits */
   g?: PackGrant[];
+  /** options to pick inside this feature (Monk Stances, Divine Domains...); `plain` = names only, no text */
+  o?: { n: number; label: string; items: string[]; plain?: boolean };
+  /** an option: the feature it belongs to */
+  of?: string;
+  /** more picks for another feature's options: [feature id, n] */
+  ox?: [string, number][];
 }
 export interface PackClass {
   id: string; name: string; key: string; martial: boolean; spellcaster: boolean;
@@ -144,9 +152,34 @@ export function activeTraits(c: Character, rs: Ruleset): string[] {
   return [...new Set([...mandatory, ...(c.build?.traits ?? [])])];
 }
 
-/** Every item whose always-on effects apply. */
+/** Every item whose always-on effects apply. Options count only while their feature is active. */
 export function activeItems(c: Character, rs: Ruleset): string[] {
-  return [...new Set([...activeTraits(c, rs), ...grantedFeatures(c, rs), ...(c.build?.picks ?? [])])];
+  const items = rs.pack?.items ?? {};
+  const picks = c.build?.picks ?? [];
+  const base = new Set([...activeTraits(c, rs), ...grantedFeatures(c, rs), ...picks.filter((id) => !items[id]?.of)]);
+  return [...base, ...picks.filter((id) => { const of = items[id]?.of; return !!of && base.has(of); })];
+}
+
+export interface OptionChoice { id: string; label: string; max: number; picked: string[] }
+
+/** Options to pick inside the character's features and talents, with how many each allows. */
+export function optionChoices(c: Character, rs: Ruleset): OptionChoice[] {
+  const pack = rs.pack;
+  if (!pack || !c.build) return [];
+  const active = activeItems(c, rs);
+  const extra = new Map<string, number>();
+  for (const id of active) for (const [f, n] of pack.items[id]?.ox ?? []) extra.set(f, (extra.get(f) ?? 0) + n);
+  const picks = c.build.picks;
+  return active.filter((id) => pack.items[id]?.o).map((id) => {
+    const o = pack.items[id].o!;
+    return { id, label: o.label, max: o.n + (extra.get(id) ?? 0), picked: picks.filter((p) => o.items.includes(p)) };
+  });
+}
+
+/** Names of the options picked under a feature. */
+export function pickedOptions(c: Character, rs: Ruleset, feature: string): string[] {
+  const o = rs.pack?.items[feature]?.o;
+  return o ? (c.build?.picks ?? []).filter((p) => o.items.includes(p)) : [];
 }
 
 const hasArmor = (c: Character) => c.equipment.some((e) => e.kind === "armor" && e.equipped);
@@ -199,7 +232,7 @@ export function budgets(c: Character, rs: Ruleset, rules: BuildRules, intValue: 
     attr: budget([{ label: "Starting", value: rules.attributePoints }, ...fromClass("attr"), ...buildParts(c, rs, "points.attr")], attrSpent),
     skill: budget([{ label: "Background", value: rules.skillPoints }, ...fromClass("skill"), { label: "Intelligence", value: intValue }, ...buildParts(c, rs, "points.skill")], skillSpent),
     trade: budget([{ label: "Background", value: rules.tradePoints }, ...fromClass("trade"), ...buildParts(c, rs, "points.trade")], tradeSpent),
-    ancestry: budget([...(anc ? [{ label: anc.name, value: anc.points }] : []), ...(levelBonus ? [{ label: "Levels", value: levelBonus }] : [])], traitCost),
+    ancestry: budget([...(anc ? [{ label: anc.name, value: anc.points }] : []), ...(levelBonus ? [{ label: "Levels", value: levelBonus }] : []), ...buildParts(c, rs, "points.ancestry")], traitCost),
     maneuvers: budget([...fromClass("maneuvers"), ...buildParts(c, rs, "known.maneuvers")], count(pack.maneuvers)),
     spells: budget([...fromClass("spells"), ...buildParts(c, rs, "known.spells")], count(pack.spells)),
     talents: budget(cls ? [{ label: "Levels", value: rules.talentLevels.filter((l) => l <= lvl).length }] : [], count(pack.talents)),
@@ -297,7 +330,7 @@ export function pickGrants(c: Character, rs: Ruleset, kind: PickKind): { grants:
     const it = pack.items[id];
     if (!it) continue;
     const g = (it.g ?? []).filter((x) => x[0] === kind);
-    if (g.length) for (const [, n, f] of g) grants.push({ from: it.n, n, filter: f ?? null, used: [] });
+    if (g.length) for (const [, n, f] of g) grants.push({ from: it.n, n, filter: f?.optSchools ? schoolsFromOptions(c, rs, id, f) : f ?? null, used: [] });
     else {
       const n = (it.e ?? []).filter((e) => e[0] === `known.${kind}`).reduce((t, e) => t + e[1], 0);
       if (n) grants.push({ from: it.n, n, filter: null, used: [] });
@@ -316,6 +349,12 @@ export function pickGrants(c: Character, rs: Ruleset, kind: PickKind): { grants:
     }
   }
   return { grants, unassigned: [...left], list };
+}
+
+function schoolsFromOptions(c: Character, rs: Ruleset, feature: string, f: PickFilter): PickFilter {
+  const schools = pickedOptions(c, rs, feature).map((id) => rs.pack!.items[id].n);
+  const { optSchools: _o, ...rest } = f;
+  return schools.length ? { schools } : { ...rest, note: `pick your ${rs.pack!.items[feature].o?.label ?? "option"} under Class` };
 }
 
 /** Unpicked items that some grant with room left would allow. */

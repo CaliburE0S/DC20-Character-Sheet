@@ -501,19 +501,6 @@ for i, (k, t, pn) in enumerate(sl):
             spells.append(add(sid, t, pn, "spell", school=school, sources=src, **fields(sl[i + 1:i + 10]),
                               tags=[x.strip() for x in tags.split(",") if x.strip()]))
 
-pack = {
-    "source": {"book": "DC20 Core Rules Beta 0.11"},
-    "classes": classes,
-    "ancestries": ancestries,
-    "talents": [t[0] for t in talents],
-    "maneuvers": maneuvers,
-    "techniques": [],
-    "spells": spells,
-    "items": items,
-}
-json.dump(pack, open(OUT, "w"), separators=(",", ":"), ensure_ascii=False)
-print(f"{len(classes)} classes, {len(ancestries)} ancestries, {len(talents)} talents, {len(maneuvers)} maneuvers, {len(spells)} spells, {len(items)} items")
-
 # ---------------------------------------------------------------- full text (private)
 
 def esc(t):
@@ -588,17 +575,88 @@ def block(name, page, until):
             return body
     return None
 
+_cache = {}
+_stream = stream
+def stream(pn):  # noqa: F811 - memoized for the options and text passes
+    if pn not in _cache:
+        _cache[pn] = _stream(pn)
+    return _cache[pn]
+
+HEADINGS = lambda k, x: k in ("H1", "H2", "H3")
+
+# ---------------------------------------------------------------- options inside features
+
+# Options a feature asks you to pick (Monk Stances, Divine Domains, ...), from
+# the hand-checked table in dc20_options.py. Each option becomes an item of
+# its own (t "option", `of` its feature) with its own numbers; the feature
+# gets `o` (how many, which) and talents that add picks get `ox`.
+import html as _html
+import os
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from dc20_options import OPTIONS, OPTION_EFFECTS, option_id, split  # noqa: E402
+
+# Benefits that only apply while in the stance / after drinking the concoction.
+NO_EFFECTS = {"c.monk.monk-stance", "sf.hunter.monster-slayer.monstrous-concoctions"}
+SPELL_SCHOOLS = sorted({items[s].get("school") for s in spells if items[s].get("school")})
+option_text = {}
+for fid, spec in OPTIONS.items():
+    it = items[fid]
+    more = spec.get("more")
+    if isinstance(more, list):
+        it["ox"] = more
+    if "style" not in spec:
+        continue
+    if spec.get("names") == "SCHOOLS":
+        spec = {**spec, "names": SPELL_SCHOOLS}
+    b = block(it["n"], it["p"], HEADINGS)
+    opts = split(to_html(b) if b else "", spec)
+    if not opts:
+        raise SystemExit(f"no options found for {fid}")
+    ids = []
+    for i, (name, body) in enumerate(opts):
+        name = _html.unescape(spec["labels"][i] if spec.get("labels") else name)
+        if spec["style"] == "b":  # the name is shown already
+            body = re.sub(r"^<p><b>[^<]{1,40}:</b>\s*", "<p>", body)
+        oid = option_id(fid, name)
+        if oid in items:
+            raise SystemExit(f"duplicate option id {oid}")
+        text = re.sub(r"\s+", " ", _html.unescape(re.sub(r"<[^>]+>", " ", body))).strip()
+        if name in OPTION_EFFECTS:
+            EXTRA[oid] = OPTION_EFFECTS[name]
+        elif fid in NO_EFFECTS:
+            EXTRA[oid] = []
+            GRANTS[oid] = []
+        add(oid, name, it["p"], "option", text, of=fid)
+        if isinstance(more, dict) and i in more:
+            items[oid]["ox"] = more[i]
+        if body:
+            option_text[oid] = body
+        ids.append(oid)
+    it["o"] = {"n": spec["n"], "label": spec["label"], "items": ids, **({"plain": True} if spec["style"] == "names" else {})}
+# p. 281: School Magic spells come from the School picked as the option.
+for g in items["c.wizard.spell-school-initiate"]["g"]:
+    g[2].pop("note", None)
+    g[2]["optSchools"] = True
+
+pack = {
+    "source": {"book": "DC20 Core Rules Beta 0.11"},
+    "classes": classes,
+    "ancestries": ancestries,
+    "talents": [t[0] for t in talents],
+    "maneuvers": maneuvers,
+    "techniques": [],
+    "spells": spells,
+    "items": items,
+}
+json.dump(pack, open(OUT, "w"), separators=(",", ":"), ensure_ascii=False)
+print(f"{len(classes)} classes, {len(ancestries)} ancestries, {len(talents)} talents, {len(maneuvers)} maneuvers, {len(spells)} spells, {len(items)} items")
+
+
 if TEXT_OUT:
-    _cache = {}
-    _stream = stream
-    def stream(pn):  # noqa: F811 - memoized for the text pass
-        if pn not in _cache:
-            _cache[pn] = _stream(pn)
-        return _cache[pn]
     texts, missing = {}, []
     for id_, it in items.items():
         t = it["t"]
-        if t in ("class-entry", "ancestry", "path") or id_.startswith(("sub.paragon", "sf.paragon")):
+        if t in ("class-entry", "ancestry", "path", "option") or id_.startswith(("sub.paragon", "sf.paragon")):
             continue
         if t == "trait":
             stop = lambda k, x: k.startswith("H") or (k == "B" and re.match(r"^\(-?\d+\) [^:]+:", x))
@@ -613,7 +671,6 @@ if TEXT_OUT:
             texts[id_] = to_html(b)
         else:
             missing.append(id_)
-    for lvl in (2, 4, 6, 8):
-        pass
+    texts.update(option_text)
     json.dump({"book": "DC20 Core Rules Beta 0.11", "text": texts}, open(TEXT_OUT, "w"), separators=(",", ":"), ensure_ascii=False)
     print(f"text for {len(texts)} items; none found for {len(missing)}: {missing[:20]}")

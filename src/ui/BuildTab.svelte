@@ -4,10 +4,11 @@
   // each item shows its rulebook page.
   import type { ComputedSheet } from "../engine";
   import type { Character } from "../engine/character";
-  import { activeTraits, buildAncestry, buildClass, emptyBuild, filterLabel, grantedFeatures, levelGains, pickable, pickGrants, subclassFeatures, type Build } from "../engine/build";
+  import { activeTraits, buildAncestry, buildClass, emptyBuild, filterLabel, grantedFeatures, levelGains, optionChoices, pickable, pickGrants, subclassFeatures, type Build } from "../engine/build";
   import RulesText from "./RulesText.svelte";
   import Fold from "./Fold.svelte";
   import PickList from "./PickList.svelte";
+  import OptionPicker from "./OptionPicker.svelte";
 
   let { character, sheet, editable, onchange, ongo }: {
     character: Character;
@@ -39,7 +40,11 @@
   }
   function togglePick(id: string, on: boolean) {
     const picks = new Set(b?.picks ?? []);
-    if (on) picks.add(id); else picks.delete(id);
+    if (on) picks.add(id);
+    else {
+      picks.delete(id);
+      for (const o of pack.items[id]?.o?.items ?? []) picks.delete(o); // its options go with it
+    }
     setBuild({ picks: [...picks] });
   }
   function toggleTrait(id: string, on: boolean) {
@@ -57,6 +62,9 @@
   });
   const active = $derived(new Set(activeTraits(character, rs)));
   const granted = $derived(grantedFeatures(character, rs));
+  // Options inside features and talents (Monk Stances, Divine Domains...).
+  const choices = $derived(new Map(optionChoices(character, rs).map((o) => [o.id, o])));
+  const openOptions = (talents: boolean) => [...choices.values()].filter((o) => o.picked.length < o.max && pack.talents.includes(o.id) === talents).map((o) => `choose ${o.label}${o.max - o.picked.length > 1 ? "s" : ""}`);
   const typedBases = $derived(cls && (character.resources.hpBase || character.resources.spBase || character.resources.mpBase));
 
   const POINT_ROWS: { k: string; label: string; tab: "Main" | "Skills" | null }[] = [
@@ -99,12 +107,13 @@
   const openChoices = $derived(cls ? cls.levels.filter((l) => l.level <= character.level && l.choose && picked(l.items).length < l.choose).map((l) => l.name.toLowerCase()) : []);
   const classAlert = $derived(!b?.class ? "choose a class" : [
     ...openChoices.map((n) => `choose ${n}`),
+    ...openOptions(false),
     ...((listChoice && (b?.opts?.[listChoice.kind]?.length ?? 0) < listChoice.n) || (needsListClass && !b?.opts?.listClass) ? ["choose your Spell List"] : []),
   ].join(", "));
   function listAlert(key: string): string {
     const l = left(key) ?? 0;
     const bad = key === "spells" || key === "maneuvers" ? grants[key].unassigned.length : 0;
-    return [l > 0 ? `${l} to pick` : l < 0 ? `${-l} too many` : "", bad ? `${bad} not allowed` : ""].filter(Boolean).join(", ");
+    return [l > 0 ? `${l} to pick` : l < 0 ? `${-l} too many` : "", bad ? `${bad} not allowed` : "", ...(key === "talents" ? openOptions(true) : [])].filter(Boolean).join(", ");
   }
   const picked = (ids: string[]) => (b?.picks ?? []).filter((id) => ids.includes(id));
   const subFeatures = $derived(subclassFeatures(character, rs));
@@ -192,7 +201,8 @@
           {#each l.items as id}
             <div class="item">
               {#if l.choose}<input type="checkbox" checked={b.picks.includes(id)} disabled={!editable || (!b.picks.includes(id) && picked(l.items).length >= l.choose)} onchange={(e) => togglePick(id, e.currentTarget.checked)} />{/if}
-              <div class="grow"><RulesText {pack} id={id} /></div>
+              <div class="grow"><RulesText {pack} id={id} />
+                {#if choices.get(id)}<OptionPicker {pack} choice={choices.get(id)!} {editable} onpick={togglePick} />{/if}</div>
             </div>
           {/each}
         </div>
@@ -200,7 +210,8 @@
       {#each subFeatures as f}
         <div class="lvl muted small">Level {f.level} (subclass)</div>
         <div class="list">
-          {#each f.items as id}<div class="item"><div class="grow"><RulesText {pack} id={id} /></div></div>{/each}
+          {#each f.items as id}<div class="item"><div class="grow"><RulesText {pack} id={id} />
+            {#if choices.get(id)}<OptionPicker {pack} choice={choices.get(id)!} {editable} onpick={togglePick} />{/if}</div></div>{/each}
         </div>
       {/each}
       {#if character.level > Math.max(...cls.levels.map((l) => l.level), ...(cls.subclasses ?? []).flatMap((s) => s.features.map((f) => f.level)))}
@@ -221,6 +232,10 @@
         {/if}
         <PickList {pack} ids={list.ids} picked={mine} allowed={allowedFor(list.key)} notAllowed={list.key === "spells" || list.key === "maneuvers" ? grants[list.key].unassigned : []}
           group={groupFor(list.key)} noun={list.noun} {editable} full={left(list.key) <= 0} onpick={togglePick} />
+        {#each mine.filter((id) => choices.has(id)) as id (id)}
+          <div class="lvl small">{name(id)}</div>
+          <OptionPicker {pack} choice={choices.get(id)!} {editable} onpick={togglePick} />
+        {/each}
       </Fold>
     {/if}
   {/each}
@@ -262,7 +277,7 @@
     </details>
   {/if}
   {#if fromBook}
-    <p class="muted small">Names, numbers and page numbers from the {pack.source.book}. Numbers that depend on an option you pick (such as a Divine Domain or Favored Terrain) aren't added automatically; use Modifiers for those.</p>
+    <p class="muted small">Names, numbers and page numbers from the {pack.source.book}. Numbers in the options you pick (such as a Divine Domain or Favored Terrain) are added for you; benefits that only apply sometimes (a Monk Stance, a Concoction) are left to you.</p>
   {:else}
     <p class="muted small">Names and numbers from the DC20 Foundry system (dc20rpg {pack.source.ref}); text loads from its GitHub repository.</p>
   {/if}

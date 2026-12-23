@@ -65,11 +65,19 @@ Survival.
 class tables (levels 1-10), class and subclass features by level, Paragon
 and the Martial/Spellcaster Paths (p. 201), 15 ancestries and their trait
 costs (the 5 beast ancestries share the general Beast traits), 65 talents,
-30 maneuvers and 157 spells. Numbers are read from fixed phrases ("Your HP
-maximum increases by 1"); features whose numbers depend on an option
-(Divine Domain, Favored Terrain, Spellblade Disciplines, Sorcerous Origins,
-Pact Boons, Runes) are not applied. Hand-checked exceptions are in `EXTRA`
+31 maneuvers and 160 spells. Numbers are read from fixed phrases ("Your HP
+maximum increases by 1"). Hand-checked exceptions are in `EXTRA`, `GRANTS`
 and `CHOICES` in the script. Tests: `tests/build-0.11.test.ts`.
+
+Options inside features (Monk Stances, Divine Domains, Favored Terrains,
+Spellblade Disciplines, Sorcerous Origins, Pact Boons, Runes, Concoctions,
+and the talents that add more of them) are listed by hand in
+`scripts/dc20_options.py`: how many to pick and how the options are laid
+out in the text. Each option becomes an item (`t: "option"`, `of` its
+feature) with its own numbers, which apply only while the feature is
+active. Monk Stance and Concoction numbers are never applied (they only
+hold while in the stance or after drinking). Picking the same option twice
+(Origin Increase, the Magic domain) isn't supported; use Modifiers.
 
 ## Full rules text
 
