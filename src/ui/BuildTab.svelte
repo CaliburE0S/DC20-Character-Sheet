@@ -178,7 +178,7 @@
   {#if editable}<button class="primary" onclick={() => onchange(startBuild(character))}>Use the character creator</button>{/if}
   <p class="muted small">Your current numbers stay as they are until you pick a class.</p>
 {:else}
-  <Fold id="steps" title="Steps" summary={`${stepsDone} of ${steps.length} done`} alert={stepsDone === steps.length ? "" : `${steps.length - stepsDone} to go`}>
+  <Fold id="steps" title="Steps" summary={stepsDone === steps.length ? "✓ all done: ready to play" : `${stepsDone} of ${steps.length} done`} alert={stepsDone === steps.length ? "" : `${steps.length - stepsDone} to go`}>
     <ol class="steps">
       {#each steps as s (s.n)}
         <li class:done={s.done}>

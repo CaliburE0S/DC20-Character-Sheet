@@ -10,6 +10,7 @@
   import CreatorItems from "./CreatorItems.svelte";
   import RulesText from "./RulesText.svelte";
   import { startBuild } from "../engine/build";
+  import { leftToDo } from "./readiness";
   import type { RollRequest } from "./roll";
   import ConditionList from "./ConditionList.svelte";
   import HelpTab from "./HelpTab.svelte";
@@ -143,6 +144,17 @@
         <b>New character?</b> The creator walks you through it step by step, in the rulebook's order, and fills in the numbers for you.
         <button class="primary" onclick={() => { onchange(startBuild(character)); tab = "Build"; }}>Build my character</button>
       </div>
+    {/if}
+    {#if rs.pack && character.build}
+      {@const todo = leftToDo(character, sheet)}
+      {#if todo.length}
+        <div class="ready todo">
+          <b>Not ready to play yet:</b> {todo.join(", ")}.
+          {#if editable}<button onclick={() => (tab = "Build")}>Finish in Build</button>{/if}
+        </div>
+      {:else if character.level === 1}
+        <div class="ready ok"><b>✓ Ready to play.</b> Everything is spent and chosen.</div>
+      {/if}
     {/if}
     <h2>Attributes</h2>
     <div class="attrs">
@@ -366,6 +378,9 @@
   .glossary dl { display: grid; grid-template-columns: max-content 1fr; gap: 3px 10px; font-size: 12px; margin: 6px 0; }
   .glossary dt { font-weight: 600; }
   .glossary dd { margin: 0; color: var(--muted); }
+  .ready { border-radius: 8px; padding: 6px 10px; margin: 8px 0; font-size: 12px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .ready.todo { border: 1px solid var(--warn); }
+  .ready.ok { border: 1px solid var(--ok, #4caf50); }
   .starthere { border: 1px solid var(--accent); border-radius: 8px; padding: 8px 10px; margin: 8px 0; font-size: 12px; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
   .start { border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; margin: 8px 0; font-size: 12px; }
   .trades { margin-top: 12px; }
