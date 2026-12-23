@@ -51,6 +51,8 @@ export interface PackItem {
   of?: string;
   /** more picks for another feature's options: [feature id, n] */
   ox?: [string, number][];
+  /** a trait that needs another trait (by name, or the start of its name) */
+  req?: string;
   /** an option that needs this character level */
   lv?: number;
   /** can be taken more than once (talents, some options) */
@@ -173,6 +175,14 @@ export function copies(c: Character, id: string): number {
   return c.build?.n?.[id] ?? 1;
 }
 
+/** For a trait that needs another one: the missing trait's name, or null when it's met. */
+export function missingReq(c: Character, rs: Ruleset, id: string): string | null {
+  const req = rs.pack?.items[id]?.req;
+  if (!req) return null;
+  const have = activeTraits(c, rs).map((t) => rs.pack!.items[t]?.n ?? "");
+  return have.some((n) => n === req || n.startsWith(req)) ? null : req;
+}
+
 /** All traits in effect: chosen ones plus the ancestry's mandatory ones. */
 export function activeTraits(c: Character, rs: Ruleset): string[] {
   const anc = buildAncestry(c, rs);
@@ -255,7 +265,7 @@ export function budgets(c: Character, rs: Ruleset, rules: BuildRules, intValue: 
   const traitCost = (c.build?.traits ?? []).reduce((t, id) => {
     const own = anc?.traits.find((x) => x.id === id);
     const any = own ?? pack.ancestries.flatMap((a) => a.traits).find((x) => x.id === id);
-    return t + (any?.cost ?? 0);
+    return t + (any?.cost ?? 0) * copies(c, id);
   }, 0);
   const picks = c.build?.picks ?? [];
   const count = (list: string[]) => picks.filter((id) => list.includes(id)).reduce((t, id) => t + copies(c, id), 0);

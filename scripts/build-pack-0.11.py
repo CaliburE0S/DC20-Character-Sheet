@@ -112,6 +112,8 @@ RULES = [
     (START + r"Your AD decreases by " + NUM, ["ad"], -1),
     (START + r"Your AD and PD both decrease by " + NUM, ["ad", "pd"], -1),
     (START + r"Your PD and AD both increase by " + NUM, ["ad", "pd"], 1),
+    (START + r"Your PD and AD both decrease by " + NUM, ["ad", "pd"], -1),  # Orc, p. 212
+    (START + r"Your AD and PD both increase by " + NUM, ["ad", "pd"], 1),
     (START + r"Your Speed and Starting Movement both increase by " + NUM, ["speed", "startingMovement"], 1),
     (START + r"Your Speed increases by " + NUM, ["speed"], 1),
     (START + r"Your Speed decreases by " + NUM, ["speed"], -1),
@@ -220,6 +222,11 @@ def add(id_, name, page, t, text="", **extra):
         it["e"] = e
     if any(len(x) > 2 for x in g):
         it["g"] = g
+    if t == "trait" and re.search(r"choose this [Tt]rait multiple times", text):
+        it["r"] = True
+    req = re.search(r"\(Requires:? ([^)]*?)(?: Trait)?\)", text) if t == "trait" else None
+    if req:
+        it["req"] = req.group(1).strip()
     items[id_] = it
     return id_
 

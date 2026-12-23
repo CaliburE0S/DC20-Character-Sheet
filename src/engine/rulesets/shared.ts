@@ -4,7 +4,7 @@
 import { sum, type Calc } from "../calc";
 import type { Character } from "../character";
 import type { Ruleset } from "../ruleset";
-import { budgets, optionChoices, pickGrants, type BuildRules } from "../build";
+import { activeTraits, budgets, missingReq, optionChoices, pickGrants, type BuildRules } from "../build";
 
 export type Part = { label: string; value: number };
 
@@ -93,6 +93,10 @@ export function deriveBudgets(c: Character, calc: Calc, rs: Ruleset, rules: Buil
     calc.stat(`points.${k}.max`, sum(...v.maxParts));
     calc.stat(`points.${k}.left`, sum({ label: "Available", value: v.max }, { label: "Spent", value: -v.spent }));
     if (v.spent > v.max && (v.max > 0 || k !== "techniques")) warnings.push(`${v.spent - v.max} more ${NAMES[k]} point${v.spent - v.max > 1 ? "s" : ""} spent than available.`);
+  }
+  for (const t of activeTraits(c, rs)) {
+    const need = missingReq(c, rs, t);
+    if (need) warnings.push(`${rs.pack?.items[t]?.n} needs the ${need} trait.`);
   }
   for (const o of optionChoices(c, rs)) {
     for (const id of o.picked) {

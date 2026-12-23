@@ -4,7 +4,7 @@
   // each item shows its rulebook page.
   import { computeSheet, type ComputedSheet } from "../engine";
   import type { Character } from "../engine/character";
-  import { startBuild, activeTraits, buildAncestry, buildClass, emptyBuild, filterLabel, grantedFeatures, levelGains, optionChoices, pickable, pickGrants, subclassFeatures, type Build } from "../engine/build";
+  import { startBuild, missingReq, activeTraits, buildAncestry, buildClass, emptyBuild, filterLabel, grantedFeatures, levelGains, optionChoices, pickable, pickGrants, subclassFeatures, type Build } from "../engine/build";
   import RulesText from "./RulesText.svelte";
   import Fold from "./Fold.svelte";
   import PickList from "./PickList.svelte";
@@ -70,8 +70,9 @@
   }
   function toggleTrait(id: string, on: boolean) {
     const t = new Set(b?.traits ?? []);
-    if (on) t.add(id); else t.delete(id);
-    setBuild({ traits: [...t] });
+    const n = { ...(b?.n ?? {}) };
+    if (on) t.add(id); else { t.delete(id); delete n[id]; }
+    setBuild({ traits: [...t], n });
   }
   let allTraits = $state(false);
   // Traits grouped by ancestry: yours first; a trait shared by several (the
@@ -225,7 +226,15 @@
             <div class="item">
               <input type="checkbox" checked={active.has(t.id)} disabled={!editable || t.mandatory} onchange={(e) => toggleTrait(t.id, e.currentTarget.checked)} />
               <span class="cost" title="Ancestry points">{t.cost}</span>
-              <div class="grow"><RulesText {pack} id={t.id} />{#if t.mandatory}<span class="muted small"> (always)</span>{/if}</div>
+              <div class="grow"><RulesText {pack} id={t.id} />{#if t.mandatory}<span class="muted small"> (always)</span>{/if}
+                {#if pack.items[t.id]?.req && missingReq(character, rs, t.id)}<span class="warn small"> needs {pack.items[t.id].req}</span>{/if}</div>
+              {#if active.has(t.id) && pack.items[t.id]?.r}
+                <span class="times small" title="This trait can be taken more than once">
+                  {#if editable}<button class="mini" disabled={(b.n?.[t.id] ?? 1) <= 1} onclick={() => setCount(t.id, (b.n?.[t.id] ?? 1) - 1)}>−</button>{/if}
+                  ×{b.n?.[t.id] ?? 1}
+                  {#if editable}<button class="mini" disabled={left("ancestry") < t.cost} onclick={() => setCount(t.id, (b.n?.[t.id] ?? 1) + 1)}>+</button>{/if}
+                </span>
+              {/if}
             </div>
           {/each}
         </div>
@@ -449,6 +458,7 @@
   .small { font-size: 11px; }
   .stop { margin-top: 16px; }
   .mini { padding: 0 6px; }
+  .times { display: flex; gap: 3px; align-items: center; white-space: nowrap; }
   .steps { list-style: none; padding: 0; margin: 4px 0; display: flex; flex-direction: column; gap: 3px; }
   .step { display: flex; gap: 8px; align-items: baseline; width: 100%; text-align: left; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 5px 8px; cursor: pointer; color: inherit; font-size: 12px; }
   .num { min-width: 22px; font-weight: 700; color: var(--accent); }

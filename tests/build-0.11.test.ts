@@ -241,3 +241,22 @@ describe("0.11 equipment tables", () => {
     expect(dc20_0_11.pack!.classes.every((x) => x.start && pack.items[x.start])).toBe(true);
   });
 });
+
+describe("0.11 ancestry checks", () => {
+  it("Orc Defense Decrease lowers PD and AD; Skill Increase can be taken twice", () => {
+    const orc = hero({}, { ancestry: anc("Orc").id, traits: ["a.orc.defense-decrease"] });
+    expect(v(orc).pd).toBe(v(hero()).pd - 1);
+    expect(v(orc).ad).toBe(v(hero()).ad - 1);
+    const h = (n?: Record<string, number>) => hero({}, { ancestry: anc("Human").id, traits: ["a.human.skill-increase"], ...(n ? { n } : {}) });
+    expect(v(h({ "a.human.skill-increase": 2 }))["points.skill.max"]).toBe(v(h())["points.skill.max"] + 2);
+    expect(v(h({ "a.human.skill-increase": 2 }))["points.ancestry.left"]).toBe(v(h())["points.ancestry.left"] - 1);
+  });
+});
+
+describe("0.11 trait requirements", () => {
+  it("warns when a trait needs another one", () => {
+    const g = (traits: string[]) => computeSheet(hero({}, { ancestry: anc("Gnome").id, traits })).warnings.join(" ");
+    expect(g(["a.gnome.thorough-analysis"])).toMatch(/Thorough Analysis needs the Rapid Analysis trait/);
+    expect(g(["a.gnome.thorough-analysis", "a.gnome.rapid-analysis"])).not.toMatch(/needs the/);
+  });
+});
