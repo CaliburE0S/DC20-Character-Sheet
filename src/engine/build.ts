@@ -130,6 +130,12 @@ export function normBuild(v: unknown): Build | undefined {
 
 export const emptyBuild = (): Build => ({ traits: [], picks: [] });
 
+/** Start the creator. On an untouched sheet (all attributes 0) attributes go to −2, where the creator's points start. */
+export function startBuild(c: Character): Character {
+  const fresh = Object.values(c.attributes).every((v) => v === 0);
+  return { ...c, build: emptyBuild(), ...(fresh ? { attributes: Object.fromEntries(Object.keys(c.attributes).map((k) => [k, -2])) as Character["attributes"] } : {}) };
+}
+
 export function buildClass(c: Character, rs: Ruleset): PackClass | undefined {
   return c.build?.class ? rs.pack?.classes.find((x) => x.id === c.build!.class) : undefined;
 }

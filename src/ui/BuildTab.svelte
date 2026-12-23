@@ -4,7 +4,7 @@
   // each item shows its rulebook page.
   import { computeSheet, type ComputedSheet } from "../engine";
   import type { Character } from "../engine/character";
-  import { activeTraits, buildAncestry, buildClass, emptyBuild, filterLabel, grantedFeatures, levelGains, optionChoices, pickable, pickGrants, subclassFeatures, type Build } from "../engine/build";
+  import { startBuild, activeTraits, buildAncestry, buildClass, emptyBuild, filterLabel, grantedFeatures, levelGains, optionChoices, pickable, pickGrants, subclassFeatures, type Build } from "../engine/build";
   import RulesText from "./RulesText.svelte";
   import Fold from "./Fold.svelte";
   import PickList from "./PickList.svelte";
@@ -90,13 +90,20 @@
   const openOptions = (talents: boolean) => [...choices.values()].filter((o) => o.count < o.max && pack.talents.includes(o.id) === talents).map((o) => `choose ${o.label}${o.max - o.count > 1 ? "s" : ""}`);
   const typedBases = $derived(cls && (character.resources.hpBase || character.resources.spBase || character.resources.mpBase));
 
-  const POINT_ROWS: { k: string; label: string; tab: "Main" | "Skills" | null }[] = $derived([
-    { k: "attr", label: "Attributes", tab: "Main" }, { k: "skill", label: "Skills", tab: "Skills" },
-    { k: "trade", label: "Trades", tab: "Skills" },
-    ...(v["points.language.max"] !== undefined ? [{ k: "language", label: "Languages", tab: "Skills" as const }] : []),
-    { k: "ancestry", label: "Ancestry", tab: null },
-  ]);
   const left = (k: string) => v[`points.${k}.left`];
+  const sign = (n: number) => (n >= 0 ? `+${n}` : `${n}`);
+  const MASTERY = ["—", "Novice", "Adept", "Expert", "Master", "Grandmaster"];
+  const attrLimit = $derived(3 + Math.floor(character.level / 5)); // Attribute Limit (p. 186)
+  const skillLimit = $derived(Math.min(1 + Math.floor(character.level / 5), 5));
+  function setAttr(k: string, n: number) { onchange({ ...character, attributes: { ...character.attributes, [k]: n } }); }
+  function setSkill(k: string, n: number) { onchange({ ...character, skills: { ...character.skills, [k]: n } }); }
+  const bgSummary = $derived([
+    ...rs.skills.filter((x) => (character.skills[x.key] ?? 0) > 0).map((x) => x.label),
+    ...rs.trades.filter((x) => (character.skills[`trade.${x.key}`] ?? 0) > 0).map((x) => x.label),
+    ...(rs.languages ?? []).filter((x) => !x.free && (character.skills[`lang.${x.key}`] ?? 0) > 0).map((x) => x.label),
+  ].join(", "));
+  const bgAlert = $derived(["skill", "trade", "language"].filter((k) => v[`points.${k}.left`] !== undefined && left(k) !== 0)
+    .map((k) => left(k) > 0 ? `${left(k)} ${k}` : `${k} over by ${-left(k)}`).join(", ") + (["skill", "trade", "language"].some((k) => (left(k) ?? 0) > 0) ? " to spend" : ""));
   const max = (k: string) => v[`points.${k}.max`];
 
   // Pickers: talents, maneuvers, techniques, spells.
@@ -127,7 +134,6 @@
   }
   const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
   // Yellow notes for folded sections.
-  const pointsAlert = $derived(POINT_ROWS.filter(({ k }) => k !== "ancestry" && left(k) !== 0).map(({ k, label }) => left(k) > 0 ? `${left(k)} ${label.toLowerCase()}` : `${label} over by ${-left(k)}`).join(", ") + (POINT_ROWS.some(({ k }) => k !== "ancestry" && left(k) > 0) ? " to spend" : ""));
   const ancestryAlert = $derived(!b?.ancestry ? "choose an ancestry" : left("ancestry") > 0 ? `${plural(left("ancestry"), "point")} to spend` : left("ancestry") < 0 ? `over by ${-left("ancestry")}` : "");
   const openChoices = $derived(cls ? cls.levels.filter((l) => l.level <= character.level && l.choose && picked(l.items).length < l.choose).map((l) => l.name.toLowerCase()) : []);
   const classAlert = $derived(!b?.class ? "choose a class" : [
@@ -151,9 +157,9 @@
   const steps = $derived.by(() => {
     const bg = ["skill", "trade", "language"].filter((k) => v[`points.${k}.left`] !== undefined && left(k) !== 0);
     return [
-      { n: "1", label: "Attributes", done: left("attr") === 0, todo: left("attr") > 0 ? `${left("attr")} points to spend` : left("attr") < 0 ? `over by ${-left("attr")}` : "", go: () => openFold("points") },
+      { n: "1", label: "Attributes", done: left("attr") === 0, todo: left("attr") > 0 ? `${plural(left("attr"), "point")} to spend` : left("attr") < 0 ? `over by ${-left("attr")}` : "", go: () => openFold("attributes") },
       { n: "2", label: "Ancestry", done: !!b?.ancestry && left("ancestry") === 0, todo: ancestryAlert, go: () => openFold("ancestry") },
-      { n: "3", label: "Background: skills, trades, languages", done: bg.length === 0, todo: bg.map((k) => `${left(k)} ${k === "skill" ? "skill" : k === "trade" ? "trade" : "language"}`).join(", ") + (bg.length ? " points" : ""), go: () => openFold("points") },
+      { n: "3", label: "Background: skills, trades, languages", done: bg.length === 0, todo: bg.map((k) => `${left(k)} ${k === "skill" ? "skill" : k === "trade" ? "trade" : "language"}`).join(", ") + (bg.length ? " points" : ""), go: () => openFold("background") },
       { n: "4", label: "Class, features, spells and maneuvers", done: !!b?.class && !classAlert && listsLeft.length === 0, todo: [classAlert, ...listsLeft.map((l) => `pick ${l}`)].filter(Boolean).join(", "), go: () => openFold(classAlert || !listsLeft.length ? "class" : LISTS.find((l) => listsLeft.includes(l.label.toLowerCase()))!.key) },
       { n: "5", label: "Starting equipment", done: character.equipment.length > 0, todo: character.equipment.length ? "" : "add your gear", go: () => ongo("Gear") },
       { n: "6–9", label: "HP, saves, defenses and combat numbers", done: true, todo: "", note: "worked out for you", go: () => ongo("Main") },
@@ -169,7 +175,7 @@
 
 {#if !b}
   <p>The creator fills in HP, Stamina and Mana from your class, tracks the points you can spend, and lists your class features, traits, talents, maneuvers and spells{fromBook ? " with their rulebook pages" : " with their full rules text"}.</p>
-  {#if editable}<button class="primary" onclick={() => setBuild({})}>Use the character creator</button>{/if}
+  {#if editable}<button class="primary" onclick={() => onchange(startBuild(character))}>Use the character creator</button>{/if}
   <p class="muted small">Your current numbers stay as they are until you pick a class.</p>
 {:else}
   <Fold id="steps" title="Steps" summary={`${stepsDone} of ${steps.length} done`} alert={stepsDone === steps.length ? "" : `${steps.length - stepsDone} to go`}>
@@ -186,30 +192,24 @@
     </ol>
     <p class="muted small">The steps follow Player Character Creation in the rulebook (p. 186). Click a step to go to it.</p>
   </Fold>
-  <Fold id="points" title="Points" summary={POINT_ROWS.map(({ k, label }) => `${left(k)} ${label}`).join(" · ")} alert={pointsAlert}>
-    <div class="points">
-      {#each POINT_ROWS as { k, label, tab }}
-        <div class="pt" class:over={left(k) < 0} class:done={left(k) === 0}>
-          <b>{left(k)}</b> <span>of {max(k)} {label} left</span>
-          {#if tab && editable}<button class="link" onclick={() => tab && ongo(tab)}>spend</button>{/if}
+  <Fold id="attributes" title="1. Attributes" summary={rs.attributes.map((a) => `${a.label.slice(0, 3)} ${sign(character.attributes[a.key as keyof Character["attributes"]])}`).join(" · ")} alert={left("attr") > 0 ? `${plural(left("attr"), "point")} to spend` : left("attr") < 0 ? `over by ${-left("attr")}` : ""}>
+    <div class="attrs">
+      {#each rs.attributes as a}
+        {@const val = character.attributes[a.key as keyof Character["attributes"]]}
+        <div class="attr">
+          <span class="lbl">{a.label}</span>
+          <div class="stepper">
+            {#if editable}<button class="mini" disabled={val <= -2} onclick={() => setAttr(a.key, val - 1)}>−</button>{/if}
+            <b>{sign(val)}</b>
+            {#if editable}<button class="mini" disabled={val >= attrLimit || left("attr") <= 0} onclick={() => setAttr(a.key, val + 1)}>+</button>{/if}
+          </div>
         </div>
       {/each}
     </div>
-    <p class="muted small">Attributes start at −2; each point raises one by 1 (max +3 at level 1). Skill points add Intelligence.</p>
-    <div class="conv small">
-      {#each [{ k: "skillToTrade", text: "Skill Points turned into 2 Trade Points each" }, ...(v["points.language.max"] !== undefined ? [{ k: "tradeToLang", text: "Trade Points turned into 2 Language Points each" }] : [])] as row (row.k)}
-        {@const n = b.conv?.[row.k as "skillToTrade"] ?? 0}
-        <div class="item">
-          {#if editable}<button class="mini" disabled={n <= 0} onclick={() => setBuild({ conv: { ...(b.conv ?? {}), [row.k]: n - 1 } })}>−</button>{/if}
-          <b>{n}</b>
-          {#if editable}<button class="mini" disabled={left(row.k === "skillToTrade" ? "skill" : "trade") <= 0} onclick={() => setBuild({ conv: { ...(b.conv ?? {}), [row.k]: n + 1 } })}>+</button>{/if}
-          <span class="muted">{row.text} (p. {row.k === "skillToTrade" ? 22 : 23}; can't be turned back)</span>
-        </div>
-      {/each}
-    </div>
+    <p class="muted small"><b>{left("attr")}</b> of {max("attr")} point{max("attr") === 1 ? "" : "s"} left. Each attribute starts at −2 and each point raises it by 1, up to {sign(attrLimit)} at level {character.level}. Your highest attribute is your Prime.</p>
   </Fold>
 
-  <Fold id="ancestry" title="Ancestry" summary={[anc?.name, ...(b.traits ?? []).map(name)].filter(Boolean).join(" · ")} alert={ancestryAlert}>
+  <Fold id="ancestry" title="2. Ancestry" summary={[anc?.name, ...(b.traits ?? []).map(name)].filter(Boolean).join(" · ")} alert={ancestryAlert}>
     <div class="row">
       <select value={b.ancestry ?? ""} disabled={!editable} onchange={(e) => pickAncestry(e.currentTarget.value)}>
         <option value="">Choose ancestry…</option>
@@ -233,7 +233,55 @@
     {/each}
   </Fold>
 
-  <Fold id="class" title="Class" summary={[cls?.name, ...(b.picks ?? []).filter((id) => pack.items[id]?.t === "subclass").map(name)].filter(Boolean).join(" · ")} alert={classAlert}>
+  <Fold id="background" title="3. Background" summary={bgSummary} alert={bgAlert}>
+    <p class="muted small">Your Background is what you did before adventuring (p. 187): spend Skill, Trade and Language Points on what fits. Skills can go up to {MASTERY[skillLimit]} at level {character.level}.</p>
+    <h3>Skills <span class="muted small">{left("skill")} of {max("skill")} points left</span></h3>
+    <div class="mgrid">
+      {#each rs.skills as sk}
+        <label class="mrow"><span>{sk.label}</span>
+          <select value={character.skills[sk.key] ?? 0} disabled={!editable} onchange={(e) => setSkill(sk.key, Number(e.currentTarget.value))}>
+            {#each MASTERY.slice(0, Math.max(skillLimit, character.skills[sk.key] ?? 0) + 1) as m, i}<option value={i}>{m}</option>{/each}
+          </select></label>
+      {/each}
+    </div>
+    <details class="sub" open={left("trade") > 0}>
+      <summary>Trades <span class="muted small">{left("trade")} of {max("trade")} points left</span></summary>
+      <div class="mgrid">
+        {#each rs.trades as t}
+          <label class="mrow"><span>{t.label}</span>
+            <select value={character.skills[`trade.${t.key}`] ?? 0} disabled={!editable} onchange={(e) => setSkill(`trade.${t.key}`, Number(e.currentTarget.value))}>
+              {#each MASTERY.slice(0, Math.max(skillLimit, character.skills[`trade.${t.key}`] ?? 0) + 1) as m, i}<option value={i}>{m}</option>{/each}
+            </select></label>
+        {/each}
+      </div>
+    </details>
+    {#if rs.languages?.length}
+      <details class="sub" open={(left("language") ?? 0) > 0}>
+        <summary>Languages <span class="muted small">{left("language")} of {max("language")} points left · Common is free</span></summary>
+        <div class="mgrid">
+          {#each rs.languages.filter((l) => !l.free) as l}
+            <label class="mrow"><span>{l.label}</span>
+              <select value={character.skills[`lang.${l.key}`] ?? 0} disabled={!editable} onchange={(e) => setSkill(`lang.${l.key}`, Number(e.currentTarget.value))}>
+                <option value={0}>—</option><option value={1}>Limited</option><option value={2}>Fluent</option>
+              </select></label>
+          {/each}
+        </div>
+      </details>
+    {/if}
+    <div class="conv small">
+      {#each [{ k: "skillToTrade", text: "Skill Points turned into 2 Trade Points each" }, ...(v["points.language.max"] !== undefined ? [{ k: "tradeToLang", text: "Trade Points turned into 2 Language Points each" }] : [])] as row (row.k)}
+        {@const n = b.conv?.[row.k as "skillToTrade"] ?? 0}
+        <div class="item">
+          {#if editable}<button class="mini" disabled={n <= 0} onclick={() => setBuild({ conv: { ...(b.conv ?? {}), [row.k]: n - 1 } })}>−</button>{/if}
+          <b>{n}</b>
+          {#if editable}<button class="mini" disabled={left(row.k === "skillToTrade" ? "skill" : "trade") <= 0} onclick={() => setBuild({ conv: { ...(b.conv ?? {}), [row.k]: n + 1 } })}>+</button>{/if}
+          <span class="muted">{row.text} (p. {row.k === "skillToTrade" ? 22 : 23}; can't be turned back)</span>
+        </div>
+      {/each}
+    </div>
+  </Fold>
+
+  <Fold id="class" title="4. Class" summary={[cls?.name, ...(b.picks ?? []).filter((id) => pack.items[id]?.t === "subclass").map(name)].filter(Boolean).join(" · ")} alert={classAlert}>
     <div class="row">
       <select value={b.class ?? ""} disabled={!editable} onchange={(e) => pickClass(e.currentTarget.value)}>
         <option value="">Choose class…</option>
@@ -363,13 +411,6 @@
 {/if}
 
 <style>
-  .points { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-  .pt { border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; font-size: 12px; background: var(--panel); display: flex; gap: 6px; align-items: baseline; }
-  .pt b { font-size: 16px; }
-  .pt.done b { color: var(--muted); }
-  .pt.over { border-color: var(--warn); }
-  .pt.over b { color: var(--warn); }
-  .pt .link { margin-left: auto; }
   .list { display: flex; flex-direction: column; gap: 2px; margin: 4px 0 8px; }
   .item { display: flex; gap: 6px; align-items: flex-start; }
   .item input { width: auto; margin-top: 3px; }
@@ -399,7 +440,14 @@
   .done .lbl { color: var(--muted); }
   .lbl { flex: 1; }
   .todo { color: var(--warn); font-size: 11px; white-space: nowrap; }
+  .attrs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  .attr { border: 1px solid var(--line); border-radius: 8px; padding: 6px; background: var(--panel); display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 12px; }
+  .stepper { display: flex; gap: 6px; align-items: center; }
+  .stepper b { font-size: 16px; min-width: 24px; text-align: center; }
+  .mgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 3px 10px; margin: 4px 0 8px; }
+  .mrow { display: flex; justify-content: space-between; align-items: center; gap: 6px; font-size: 12px; }
+  .mrow select { width: 96px; }
+  .sub > summary { cursor: pointer; font-size: 12px; font-weight: 600; margin: 6px 0 2px; }
   .conv { display: flex; flex-direction: column; gap: 3px; margin-top: 4px; }
   .conv .item { align-items: center; }
-  .link { border: none; background: none; color: var(--accent); padding: 0; cursor: pointer; font-size: 11px; }
 </style>

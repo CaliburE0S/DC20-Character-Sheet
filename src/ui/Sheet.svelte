@@ -9,6 +9,7 @@
   import FeatureList from "./FeatureList.svelte";
   import CreatorItems from "./CreatorItems.svelte";
   import RulesText from "./RulesText.svelte";
+  import { startBuild } from "../engine/build";
   import type { RollRequest } from "./roll";
   import ConditionList from "./ConditionList.svelte";
   import HelpTab from "./HelpTab.svelte";
@@ -140,7 +141,7 @@
     {#if rs.pack && !character.build && editable}
       <div class="starthere">
         <b>New character?</b> The creator walks you through it step by step, in the rulebook's order, and fills in the numbers for you.
-        <button class="primary" onclick={() => { onchange({ ...character, build: { traits: [], picks: [] } }); tab = "Build"; }}>Build my character</button>
+        <button class="primary" onclick={() => { onchange(startBuild(character)); tab = "Build"; }}>Build my character</button>
       </div>
     {/if}
     <h2>Attributes</h2>
