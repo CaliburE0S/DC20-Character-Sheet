@@ -16,6 +16,7 @@ Each entry:
   until  and end before this text
   labels names for options that have none of their own (by position)
   label  what the player picks ("Monk Stance"); shown in the creator
+  repeat options that can be picked more than once: True (all) or positions
   more   for talents and options that raise another feature's count:
          [[feature id, n], ...]
 Option text is cut out of the feature's HTML (see build-pack-0.11.py), so
@@ -27,7 +28,7 @@ import re
 OPTIONS = {
     # ---- class features
     "c.bard.magical-maestro": {"n": 1, "style": "li", "after": "Magical Expression", "label": "Magical Expression"},  # p. 222
-    "c.cleric.divine-domain": {"n": 2, "style": "h4", "label": "Divine Domain"},  # p. 236
+    "c.cleric.divine-domain": {"n": 2, "style": "h4", "label": "Divine Domain", "repeat": [2]},  # p. 236: Magic can be chosen multiple times
     "c.druid.wild-speech-flavor": {"n": 1, "style": "li", "label": "Wild Speech", "cut": r"\s*WILD SPEECH SIDEBAR.*"},  # p. 246
     "c.hunter.favored-terrain": {"n": 2, "style": "b", "after": "<h4>Terrains</h4>", "label": "Favored Terrain"},  # p. 250
     "c.hunter.bestiary-flavor-feature": {"n": 1, "style": "names", "label": "Starting Entries", "names": [
@@ -37,7 +38,7 @@ OPTIONS = {
     "c.sorcerer.expert-sorcerer": {"n": 1, "style": "li", "after": "<h4>Innate Power</h4>", "until": "<h4>Overload Magic</h4>", "label": "Improved Origin"},  # p. 265
     "c.spellblade.spellblade-disciplines": {"n": 2, "style": "b", "label": "Spellblade Discipline"},  # p. 269
     "c.warlock.pact-boon": {"n": 1, "style": "h4", "label": "Pact Boon"},  # p. 275
-    "c.warlock.expert-warlock": {"n": 1, "style": "b", "after": "<h4>Pact Boon</h4>", "label": "Improved Pact Boon"},  # p. 276
+    "c.warlock.expert-warlock": {"n": 1, "style": "b", "after": "<h4>Pact Boon</h4>", "label": "Improved Pact Boon", "repeat": True},  # p. 276; p. 199: more than once
     "c.wizard.spell-school-initiate": {"n": 1, "style": "names", "label": "Spell School", "names": "SCHOOLS"},  # p. 281
     # ---- subclass features
     "sf.berserker.elemental-fury.raging-elements": {"n": 1, "style": "names", "label": "Elemental Rage damage", "names": [
@@ -47,14 +48,14 @@ OPTIONS = {
     "sf.warlock.trickster.aspect-of-the-trickster": {"n": 1, "style": "names", "label": "Trickster Condition", "names": [
         "Charmed", "Intimidated", "Taunted"]},  # p. 279
     # ---- talents
-    "t.general.origin-increase": {"n": 2, "style": "li", "label": "Option"},  # p. 192 (the same option twice isn't supported: use Modifiers)
+    "t.general.origin-increase": {"n": 2, "style": "li", "label": "Option", "repeat": True},  # p. 191
     "t.cleric.expanded-domain": {"n": 1, "style": "li", "label": "Benefit", "labels": ["1 Divine Domain and +2 MP", "2 Divine Domains"],
                                  "more": {0: [["c.cleric.divine-domain", 1]], 1: [["c.cleric.divine-domain", 2]]}},
     "t.monk.expanded-stances": {"more": [["c.monk.monk-stance", 4]]},
     "t.hunter.expanded-terrains": {"more": [["c.hunter.favored-terrain", 2]]},
     "t.spellblade.expanded-disciplines": {"n": 1, "style": "li", "label": "Benefit", "labels": ["1 Discipline, +1 HP and MP", "2 Disciplines"],
                                           "more": {0: [["c.spellblade.spellblade-disciplines", 1]], 1: [["c.spellblade.spellblade-disciplines", 2]]}},
-    "t.sorcerer.sorcerous-origin-expansion": {"n": 2, "style": "li", "label": "Option", "labels": ["+2 MP", "1 more Sorcerous Origin", "Improve an Origin (level 6)"],
+    "t.sorcerer.sorcerous-origin-expansion": {"n": 2, "style": "li", "label": "Option", "labels": ["+2 MP", "1 more Sorcerous Origin", "Improve an Origin (level 6)"], "repeat": [1, 2],
                                               "more": {1: [["c.sorcerer.innate-power", 1]], 2: [["c.sorcerer.expert-sorcerer", 1]]}},
     "t.warlock.pact-boon-expansion": {"n": 1, "style": "li", "label": "Option", "labels": ["1 more Pact Boon", "Improve 2 Pact Boons (level 6)", "+3 HP, improve 1 Pact Boon (level 6)"],
                                       "more": {0: [["c.warlock.pact-boon", 1]], 1: [["c.warlock.expert-warlock", 2]], 2: [["c.warlock.expert-warlock", 1]]}},

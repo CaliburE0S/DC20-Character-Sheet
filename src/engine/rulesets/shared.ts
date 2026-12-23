@@ -95,7 +95,7 @@ export function deriveBudgets(c: Character, calc: Calc, rs: Ruleset, rules: Buil
     if (v.spent > v.max && (v.max > 0 || k !== "techniques")) warnings.push(`${v.spent - v.max} more ${NAMES[k]} point${v.spent - v.max > 1 ? "s" : ""} spent than available.`);
   }
   for (const o of optionChoices(c, rs)) {
-    if (o.picked.length > o.max) warnings.push(`${rs.pack?.items[o.id]?.n}: ${o.picked.length} ${o.label}s chosen, ${o.max} allowed.`);
+    if (o.count > o.max) warnings.push(`${rs.pack?.items[o.id]?.n}: ${o.count} ${o.label}s chosen, ${o.max} allowed.`);
   }
   // Picks that none of the character's spell/maneuver features allow.
   for (const kind of ["spells", "maneuvers"] as const) {

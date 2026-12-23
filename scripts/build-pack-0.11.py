@@ -629,10 +629,18 @@ for fid, spec in OPTIONS.items():
         add(oid, name, it["p"], "option", text, of=fid)
         if isinstance(more, dict) and i in more:
             items[oid]["ox"] = more[i]
+        rp = spec.get("repeat")
+        if rp is True or (isinstance(rp, list) and i in rp):
+            items[oid]["r"] = True
         if body:
             option_text[oid] = body
         ids.append(oid)
     it["o"] = {"n": spec["n"], "label": spec["label"], "items": ids, **({"plain": True} if spec["style"] == "names" else {})}
+# Talents you can take more than once (their text says so).
+for tid in [t[0] for t in talents]:
+    b = block(items[tid]["n"], items[tid]["p"], HEADINGS)
+    if b and "take this Talent multiple times" in " ".join(x[1] for x in b):
+        items[tid]["r"] = True
 # p. 281: School Magic spells come from the School picked as the option.
 for g in items["c.wizard.spell-school-initiate"]["g"]:
     g[2].pop("note", None)

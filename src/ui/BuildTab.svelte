@@ -41,11 +41,19 @@
   function togglePick(id: string, on: boolean) {
     const picks = new Set(b?.picks ?? []);
     if (on) picks.add(id);
-    else {
+    const n = { ...(b?.n ?? {}) };
+    if (!on) {
       picks.delete(id);
-      for (const o of pack.items[id]?.o?.items ?? []) picks.delete(o); // its options go with it
+      delete n[id];
+      for (const o of pack.items[id]?.o?.items ?? []) { picks.delete(o); delete n[o]; } // its options go with it
     }
-    setBuild({ picks: [...picks] });
+    setBuild({ picks: [...picks], n });
+  }
+  // Repeatable talents and options: how many times they're taken.
+  function setCount(id: string, k: number) {
+    const n = { ...(b?.n ?? {}) };
+    if (k > 1) n[id] = Math.min(k, 9); else delete n[id];
+    setBuild({ n });
   }
   function toggleTrait(id: string, on: boolean) {
     const t = new Set(b?.traits ?? []);
@@ -64,7 +72,7 @@
   const granted = $derived(grantedFeatures(character, rs));
   // Options inside features and talents (Monk Stances, Divine Domains...).
   const choices = $derived(new Map(optionChoices(character, rs).map((o) => [o.id, o])));
-  const openOptions = (talents: boolean) => [...choices.values()].filter((o) => o.picked.length < o.max && pack.talents.includes(o.id) === talents).map((o) => `choose ${o.label}${o.max - o.picked.length > 1 ? "s" : ""}`);
+  const openOptions = (talents: boolean) => [...choices.values()].filter((o) => o.count < o.max && pack.talents.includes(o.id) === talents).map((o) => `choose ${o.label}${o.max - o.count > 1 ? "s" : ""}`);
   const typedBases = $derived(cls && (character.resources.hpBase || character.resources.spBase || character.resources.mpBase));
 
   const POINT_ROWS: { k: string; label: string; tab: "Main" | "Skills" | null }[] = [
@@ -202,7 +210,7 @@
             <div class="item">
               {#if l.choose}<input type="checkbox" checked={b.picks.includes(id)} disabled={!editable || (!b.picks.includes(id) && picked(l.items).length >= l.choose)} onchange={(e) => togglePick(id, e.currentTarget.checked)} />{/if}
               <div class="grow"><RulesText {pack} id={id} />
-                {#if choices.get(id)}<OptionPicker {pack} choice={choices.get(id)!} {editable} onpick={togglePick} />{/if}</div>
+                {#if choices.get(id)}<OptionPicker {pack} choice={choices.get(id)!} {editable} onpick={togglePick} counts={b.n} oncount={setCount} />{/if}</div>
             </div>
           {/each}
         </div>
@@ -211,7 +219,7 @@
         <div class="lvl muted small">Level {f.level} (subclass)</div>
         <div class="list">
           {#each f.items as id}<div class="item"><div class="grow"><RulesText {pack} id={id} />
-            {#if choices.get(id)}<OptionPicker {pack} choice={choices.get(id)!} {editable} onpick={togglePick} />{/if}</div></div>{/each}
+            {#if choices.get(id)}<OptionPicker {pack} choice={choices.get(id)!} {editable} onpick={togglePick} counts={b.n} oncount={setCount} />{/if}</div></div>{/each}
         </div>
       {/each}
       {#if character.level > Math.max(...cls.levels.map((l) => l.level), ...(cls.subclasses ?? []).flatMap((s) => s.features.map((f) => f.level)))}
@@ -232,9 +240,20 @@
         {/if}
         <PickList {pack} ids={list.ids} picked={mine} allowed={allowedFor(list.key)} notAllowed={list.key === "spells" || list.key === "maneuvers" ? grants[list.key].unassigned : []}
           group={groupFor(list.key)} noun={list.noun} {editable} full={left(list.key) <= 0} onpick={togglePick} />
+        {#if list.key === "talents" && mine.some((id) => pack.items[id]?.r)}
+          <div class="lvl small muted">Talents you can take more than once:</div>
+          {#each mine.filter((id) => pack.items[id]?.r) as id (id)}
+            <div class="item small">
+              <span class="grow">{name(id)}</span>
+              {#if editable}<button class="mini" disabled={(b.n?.[id] ?? 1) <= 1} onclick={() => setCount(id, (b.n?.[id] ?? 1) - 1)}>−</button>{/if}
+              <span>×{b.n?.[id] ?? 1}</span>
+              {#if editable}<button class="mini" disabled={left("talents") <= 0} onclick={() => setCount(id, (b.n?.[id] ?? 1) + 1)}>+</button>{/if}
+            </div>
+          {/each}
+        {/if}
         {#each mine.filter((id) => choices.has(id)) as id (id)}
           <div class="lvl small">{name(id)}</div>
-          <OptionPicker {pack} choice={choices.get(id)!} {editable} onpick={togglePick} />
+          <OptionPicker {pack} choice={choices.get(id)!} {editable} onpick={togglePick} counts={b.n} oncount={setCount} />
         {/each}
       </Fold>
     {/if}
@@ -312,5 +331,6 @@
   h3 { font-size: 13px; margin: 12px 0 4px; }
   .small { font-size: 11px; }
   .stop { margin-top: 16px; }
+  .mini { padding: 0 6px; }
   .link { border: none; background: none; color: var(--accent); padding: 0; cursor: pointer; font-size: 11px; }
 </style>

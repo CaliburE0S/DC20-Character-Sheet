@@ -51,6 +51,8 @@ export interface PackItem {
   of?: string;
   /** more picks for another feature's options: [feature id, n] */
   ox?: [string, number][];
+  /** can be taken more than once (talents, some options) */
+  r?: boolean;
 }
 export interface PackClass {
   id: string; name: string; key: string; martial: boolean; spellcaster: boolean;
@@ -92,6 +94,8 @@ export interface Build {
   traits: string[];
   /** chosen features, talents, maneuvers, techniques, spells */
   picks: string[];
+  /** how many times a repeatable pick is taken, when more than once */
+  n?: Record<string, number>;
   /** Spell List choices: sources or schools for classes that pick them, or a class whose list a martial class uses */
   opts?: { sources?: string[]; schools?: string[]; listClass?: string };
 }
@@ -105,6 +109,7 @@ export function normBuild(v: unknown): Build | undefined {
     ...(typeof b.ancestry === "string" && b.ancestry ? { ancestry: b.ancestry } : {}),
     traits: ids(b.traits),
     picks: ids(b.picks),
+    ...(b.n && typeof b.n === "object" ? { n: Object.fromEntries(Object.entries(b.n).filter(([k, x]) => k.length < 40 && Number.isInteger(x) && x >= 2 && x <= 9)) } : {}),
     ...(b.opts && typeof b.opts === "object" ? { opts: {
       ...(Array.isArray(b.opts.sources) ? { sources: ids(b.opts.sources) } : {}),
       ...(Array.isArray(b.opts.schools) ? { schools: ids(b.opts.schools) } : {}),
@@ -145,6 +150,11 @@ export function grantedFeatures(c: Character, rs: Ruleset): string[] {
   return [...cls.levels.filter((l) => l.level <= c.level && !l.choose).flatMap((l) => l.items), ...subclassFeatures(c, rs).flatMap((f) => f.items)];
 }
 
+/** How many times a pick is taken (repeatable talents and options); 1 for everything else. */
+export function copies(c: Character, id: string): number {
+  return c.build?.n?.[id] ?? 1;
+}
+
 /** All traits in effect: chosen ones plus the ancestry's mandatory ones. */
 export function activeTraits(c: Character, rs: Ruleset): string[] {
   const anc = buildAncestry(c, rs);
@@ -160,7 +170,7 @@ export function activeItems(c: Character, rs: Ruleset): string[] {
   return [...base, ...picks.filter((id) => { const of = items[id]?.of; return !!of && base.has(of); })];
 }
 
-export interface OptionChoice { id: string; label: string; max: number; picked: string[] }
+export interface OptionChoice { id: string; label: string; max: number; picked: string[]; /** picks counting repeats */ count: number }
 
 /** Options to pick inside the character's features and talents, with how many each allows. */
 export function optionChoices(c: Character, rs: Ruleset): OptionChoice[] {
@@ -168,11 +178,12 @@ export function optionChoices(c: Character, rs: Ruleset): OptionChoice[] {
   if (!pack || !c.build) return [];
   const active = activeItems(c, rs);
   const extra = new Map<string, number>();
-  for (const id of active) for (const [f, n] of pack.items[id]?.ox ?? []) extra.set(f, (extra.get(f) ?? 0) + n);
+  for (const id of active) for (const [f, n] of pack.items[id]?.ox ?? []) extra.set(f, (extra.get(f) ?? 0) + n * copies(c, id));
   const picks = c.build.picks;
   return active.filter((id) => pack.items[id]?.o).map((id) => {
     const o = pack.items[id].o!;
-    return { id, label: o.label, max: o.n + (extra.get(id) ?? 0), picked: picks.filter((p) => o.items.includes(p)) };
+    const picked = picks.filter((p) => o.items.includes(p));
+    return { id, label: o.label, max: o.n * copies(c, id) + (extra.get(id) ?? 0), picked, count: picked.reduce((t, p) => t + copies(c, p), 0) };
   });
 }
 
@@ -194,7 +205,8 @@ export function buildParts(c: Character, rs: Ruleset, target: string): Part[] {
     for (const [t, v, when] of it?.e ?? []) {
       if (t !== target) continue;
       if (when === "noArmor" && hasArmor(c)) continue;
-      out.push({ label: it.n, value: v });
+      const k = copies(c, id);
+      out.push({ label: k > 1 ? `${it.n} ×${k}` : it.n, value: v * k });
     }
   }
   return out;
@@ -226,7 +238,7 @@ export function budgets(c: Character, rs: Ruleset, rules: BuildRules, intValue: 
     return t + (any?.cost ?? 0);
   }, 0);
   const picks = c.build?.picks ?? [];
-  const count = (list: string[]) => picks.filter((id) => list.includes(id)).length;
+  const count = (list: string[]) => picks.filter((id) => list.includes(id)).reduce((t, id) => t + copies(c, id), 0);
   const levelBonus = Object.entries(rules.ancestryPointsAt).filter(([l]) => Number(l) <= lvl).reduce((t, [, n]) => t + n, 0);
   return {
     attr: budget([{ label: "Starting", value: rules.attributePoints }, ...fromClass("attr"), ...buildParts(c, rs, "points.attr")], attrSpent),
@@ -330,10 +342,11 @@ export function pickGrants(c: Character, rs: Ruleset, kind: PickKind): { grants:
     const it = pack.items[id];
     if (!it) continue;
     const g = (it.g ?? []).filter((x) => x[0] === kind);
-    if (g.length) for (const [, n, f] of g) grants.push({ from: it.n, n, filter: f?.optSchools ? schoolsFromOptions(c, rs, id, f) : f ?? null, used: [] });
+    const k = copies(c, id);
+    if (g.length) for (const [, n, f] of g) grants.push({ from: k > 1 ? `${it.n} ×${k}` : it.n, n: n * k, filter: f?.optSchools ? schoolsFromOptions(c, rs, id, f) : f ?? null, used: [] });
     else {
       const n = (it.e ?? []).filter((e) => e[0] === `known.${kind}`).reduce((t, e) => t + e[1], 0);
-      if (n) grants.push({ from: it.n, n, filter: null, used: [] });
+      if (n) grants.push({ from: k > 1 ? `${it.n} ×${k}` : it.n, n: n * k, filter: null, used: [] });
     }
   }
   const all = kind === "spells" ? pack.spells : pack.maneuvers;

@@ -177,4 +177,23 @@ describe("0.11 options inside features", () => {
     const wiz = hero({}, { class: cls("Wizard").id, picks: ["o.spell-school-ini.astromancy"] });
     expect(pickGrants(wiz, dc20_0_11, "spells").grants.find((x) => x.from === "Spell School Initiate")!.filter).toEqual({ schools: ["Astromancy"] });
   });
+
+  it("repeatable talents and options count each time they're taken", () => {
+    expect(pack.items["t.general.origin-increase"].r).toBe(true);
+    expect(pack.items["t.monk.expanded-stances"].r).toBeUndefined();
+    expect(pack.items["o.divine-domain.magic"].r).toBe(true);
+    const picks = ["t.general.origin-increase", "o.origin-increase.1-attribute-point"];
+    const once = hero({ level: 4 }, { picks });
+    const twice = hero({ level: 4 }, { picks, n: { "o.origin-increase.1-attribute-point": 2 } });
+    expect(v(twice)["points.attr.max"]).toBe(v(once)["points.attr.max"] + 1);
+    expect(optionChoices(twice, dc20_0_11)[0]).toMatchObject({ max: 2, count: 2 });
+    // Taking the talent twice: 2 talents spent and 4 options allowed.
+    const t2 = hero({ level: 4 }, { picks, n: { "t.general.origin-increase": 2 } });
+    expect(v(t2)["points.talents.left"]).toBe(0);
+    expect(optionChoices(t2, dc20_0_11)[0]).toMatchObject({ max: 4, count: 1 });
+    // Magic domain twice: +2 MP and 2 spells.
+    const cl = (n?: Record<string, number>) => hero({}, { class: cls("Cleric").id, picks: ["o.divine-domain.magic"], ...(n ? { n } : {}) });
+    expect(v(cl({ "o.divine-domain.magic": 2 }))["mp.max"]).toBe(v(cl())["mp.max"] + 1);
+    expect(pickGrants(cl({ "o.divine-domain.magic": 2 }), dc20_0_11, "spells").grants.find((g) => g.from.startsWith("Magic"))!.n).toBe(2);
+  });
 });

@@ -4,15 +4,19 @@
   // option expands to its own rules text; plain options are just names.
   import type { OptionChoice, Pack } from "../engine/build";
   import RulesText from "./RulesText.svelte";
-  let { pack, choice, editable, onpick }: {
+  let { pack, choice, editable, onpick, counts = {}, oncount }: {
     pack: Pack;
     choice: OptionChoice;
     editable: boolean;
     onpick: (id: string, on: boolean) => void;
+    /** times taken, for options that can be picked more than once */
+    counts?: Record<string, number>;
+    oncount?: (id: string, n: number) => void;
   } = $props();
   const o = $derived(pack.items[choice.id]?.o);
-  const full = $derived(choice.picked.length >= choice.max);
-  const left = $derived(choice.max - choice.picked.length);
+  const full = $derived(choice.count >= choice.max);
+  const left = $derived(choice.max - choice.count);
+  const times = (id: string) => counts[id] ?? 1;
   // Once all are picked, only the picked ones are listed (unfold to change).
   let showAll = $state(false);
   const list = $derived(o ? (full && !showAll ? o.items.filter((id) => choice.picked.includes(id)) : o.items) : []);
@@ -38,6 +42,13 @@
         <div class="item">
           <input type="checkbox" checked={on} disabled={!editable || (!on && full)} onchange={(e) => onpick(id, e.currentTarget.checked)} />
           <div class="grow"><RulesText {pack} {id} /></div>
+          {#if on && pack.items[id]?.r}
+            <span class="times" title="This option can be chosen more than once">
+              {#if editable && oncount}<button class="mini" disabled={times(id) <= 1} onclick={() => oncount(id, times(id) - 1)}>−</button>{/if}
+              ×{times(id)}
+              {#if editable && oncount}<button class="mini" disabled={full} onclick={() => oncount(id, times(id) + 1)}>+</button>{/if}
+            </span>
+          {/if}
         </div>
       {/each}
     {/if}
@@ -54,5 +65,7 @@
   .chip { display: flex; gap: 3px; align-items: center; font-size: 12px; }
   .warn { color: var(--warn); }
   .small { font-size: 11px; }
+  .times { font-size: 12px; white-space: nowrap; display: flex; gap: 3px; align-items: center; }
+  .mini { padding: 0 6px; }
   .link { border: none; background: none; color: var(--accent); padding: 0 0 0 6px; cursor: pointer; font-size: 11px; }
 </style>

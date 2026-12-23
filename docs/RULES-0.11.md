@@ -76,8 +76,10 @@ and the talents that add more of them) are listed by hand in
 out in the text. Each option becomes an item (`t: "option"`, `of` its
 feature) with its own numbers, which apply only while the feature is
 active. Monk Stance and Concoction numbers are never applied (they only
-hold while in the stance or after drinking). Picking the same option twice
-(Origin Increase, the Magic domain) isn't supported; use Modifiers.
+hold while in the stance or after drinking). Talents the rulebook lets you take
+more than once, and options it lets you pick more than once (Origin
+Increase options, the Magic domain, Improved Pact Boons), have `r: true` and
+a count (`build.n`) that multiplies their numbers, picks and limits.
 
 ## Full rules text
 
