@@ -9,7 +9,8 @@ import type { Part } from "./calc";
 import type { Character } from "./character";
 import type { Ruleset } from "./ruleset";
 
-export type PackEffect = [target: string, value: number, when?: "noArmor"];
+/** `when`: "noArmor" only without armor equipped, "armor" only with armor equipped. */
+export type PackEffect = [target: string, value: number, when?: "noArmor" | "armor"];
 /** What a spell or maneuver grant (or a class Spell List) allows; any key that matches is enough. */
 export interface PickFilter {
   sources?: string[];
@@ -57,6 +58,8 @@ export interface PackItem {
   lv?: number;
   /** can be taken more than once (talents, some options) */
   r?: boolean;
+  /** raises the Mastery Limit by 1 for these keys ("skill.*" = every Skill, "trade.arc" = one Trade) */
+  ml?: string[];
 }
 export interface PackClass {
   id: string; name: string; key: string; martial: boolean; spellcaster: boolean;
@@ -95,6 +98,8 @@ export interface BuildRules {
   ancestryPointsAt: Record<number, number>;
   /** levels that grant a Talent */
   talentLevels: number[];
+  /** 0.11 (p. 21-23): a Skill or Trade's Mastery Limit can be raised by 1 for 1 of its points */
+  buyLimit?: boolean;
 }
 
 export interface Build {
@@ -233,11 +238,45 @@ export function buildParts(c: Character, rs: Ruleset, target: string): Part[] {
     for (const [t, v, when] of it?.e ?? []) {
       if (t !== target) continue;
       if (when === "noArmor" && hasArmor(c)) continue;
+      if (when === "armor" && !hasArmor(c)) continue;
       const k = copies(c, id);
       out.push({ label: k > 1 ? `${it.n} ×${k}` : it.n, value: v * k });
     }
   }
   return out;
+}
+
+// ---------------------------------------------------------------- mastery limits
+
+/** Normal Skill/Trade Mastery Limit by level: Novice (1), +1 every 5 levels, at most Grandmaster (5). */
+export function baseMasteryLimit(level: number): number {
+  return Math.min(1 + Math.floor(level / 5), 5);
+}
+
+/** A trait or feature raises this Skill/Trade's Mastery Limit by 1 (`key` like "acr" or "trade.arc"). */
+export function freeLimitUp(c: Character, rs: Ruleset, key: string): string | null {
+  const pack = rs.pack;
+  if (!pack || !c.build) return null;
+  const k = key.startsWith("trade.") ? key : `skill.${key}`;
+  for (const id of activeItems(c, rs)) {
+    const ml = pack.items[id]?.ml;
+    if (ml && (ml.includes(k) || (k.startsWith("skill.") && ml.includes("skill.*")))) return pack.items[id].n;
+  }
+  return null;
+}
+
+/**
+ * Mastery Limit for one Skill or Trade. A Skill or Trade can only be raised
+ * once above the normal limit (p. 21-22): by a trait or feature, or in 0.11
+ * by spending 1 of its points (`bought` when the mastery needs that).
+ */
+export function masteryCap(c: Character, rs: Ruleset, key: string): { base: number; max: number; free: string | null; bought: boolean } {
+  const base = baseMasteryLimit(c.level);
+  const free = freeLimitUp(c, rs, key);
+  const canRaise = !!free || !!rs.buildRules?.buyLimit;
+  const max = Math.min(base + (canRaise ? 1 : 0), 5);
+  const bought = !free && !!rs.buildRules?.buyLimit && (c.skills[key] ?? 0) > base;
+  return { base, max, free, bought };
 }
 
 export interface Budget { max: number; spent: number; maxParts: Part[] }
@@ -271,21 +310,34 @@ export function budgets(c: Character, rs: Ruleset, rules: BuildRules, intValue: 
   const count = (list: string[]) => picks.filter((id) => list.includes(id)).reduce((t, id) => t + copies(c, id), 0);
   const s2t = c.build?.conv?.skillToTrade ?? 0;
   const t2l = c.build?.conv?.tradeToLang ?? 0;
+  // Raising a Mastery Limit costs 1 point of that kind (counted as spent).
+  const boughtSkill = rs.skills.filter((s) => masteryCap(c, rs, s.key).bought).length;
+  const boughtTrade = rs.trades.filter((t) => masteryCap(c, rs, `trade.${t.key}`).bought).length;
   const levelBonus = Object.entries(rules.ancestryPointsAt).filter(([l]) => Number(l) <= lvl).reduce((t, [, n]) => t + n, 0);
   return {
     attr: budget([{ label: "Starting", value: rules.attributePoints }, ...fromClass("attr"), ...buildParts(c, rs, "points.attr")], attrSpent),
     skill: budget([{ label: "Background", value: rules.skillPoints }, ...fromClass("skill"), { label: "Intelligence", value: intValue }, ...buildParts(c, rs, "points.skill"),
-      { label: "Converted to Trade Points", value: -s2t }], skillSpent),
+      { label: "Converted to Trade Points", value: -s2t }], skillSpent + boughtSkill),
     trade: budget([{ label: "Background", value: rules.tradePoints }, ...fromClass("trade"), ...buildParts(c, rs, "points.trade"),
-      { label: `From ${s2t} Skill Point${s2t === 1 ? "" : "s"}`, value: 2 * s2t }, { label: "Converted to Language Points", value: -t2l }], tradeSpent),
+      { label: `From ${s2t} Skill Point${s2t === 1 ? "" : "s"}`, value: 2 * s2t }, { label: "Converted to Language Points", value: -t2l }], tradeSpent + boughtTrade),
     ...(rules.languagePoints !== undefined ? { language: budget([{ label: "Background", value: rules.languagePoints }, ...buildParts(c, rs, "points.language"),
       { label: `From ${t2l} Trade Point${t2l === 1 ? "" : "s"}`, value: 2 * t2l }], langSpent) } : {}),
     ancestry: budget([...(anc ? [{ label: anc.name, value: anc.points }] : []), ...(levelBonus ? [{ label: "Levels", value: levelBonus }] : []), ...buildParts(c, rs, "points.ancestry")], traitCost),
     maneuvers: budget([...fromClass("maneuvers"), ...buildParts(c, rs, "known.maneuvers")], count(pack.maneuvers)),
-    spells: budget([...fromClass("spells"), ...buildParts(c, rs, "known.spells")], count(pack.spells)),
-    talents: budget(cls ? [{ label: "Levels", value: rules.talentLevels.filter((l) => l <= lvl).length }] : [], count(pack.talents)),
+    spells: budget([...fromClass("spells"), ...buildParts(c, rs, "known.spells"), ...firstSpellList(c, rs)], count(pack.spells)),
+    talents: budget([...(cls ? [{ label: "Levels", value: rules.talentLevels.filter((l) => l <= lvl).length }] : []), ...buildParts(c, rs, "known.talents")], count(pack.talents)),
     techniques: budget([], count(pack.techniques)),
   };
+}
+
+/**
+ * p. 201: a class without a Spell List that takes the Spellcaster Path for the
+ * first time gains a Spell List and learns 1 more Spell.
+ */
+function firstSpellList(c: Character, rs: Ruleset): Part[] {
+  const cls = buildClass(c, rs);
+  if (!cls || cls.spellList || !(c.build?.picks ?? []).some((id) => id.startsWith("path.spellcaster"))) return [];
+  return [{ label: "Spellcaster Path, first time", value: 1 }];
 }
 
 /** What a level brings, for the level-up summary. */
@@ -385,6 +437,7 @@ export function pickGrants(c: Character, rs: Ruleset, kind: PickKind): { grants:
       if (n) grants.push({ from: k > 1 ? `${it.n} ×${k}` : it.n, n: n * k, filter: null, used: [] });
     }
   }
+  if (kind === "spells") for (const p of firstSpellList(c, rs)) grants.push({ from: p.label, n: p.value, filter: { list: true }, used: [] });
   const all = kind === "spells" ? pack.spells : pack.maneuvers;
   const picked = (c.build.picks ?? []).filter((id) => all.includes(id));
   // Fill the narrowest grants first so a pick that fits a narrow grant isn't wasted on a broad one.

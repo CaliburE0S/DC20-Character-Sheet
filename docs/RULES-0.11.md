@@ -89,3 +89,28 @@ it's kept in IndexedDB in that browser and sent, compressed and chunked, to
 players over Owlbear broadcast (`src/obr/rulesBook.ts`). The GM's background
 page answers players' requests, so the GM's panel can be closed. Players
 keep their copy too.
+
+## Full rules pass (v0.28.0)
+
+Checked against the rulebook: formulas (p. 186-189), all 13 class tables,
+skills, trades, languages, armor, shields, weapons, combat (p. 32-43),
+conditions (p. 177-178), rests (p. 181), paths and Paragon (p. 201), talents.
+Changes:
+
+- Mastery Limit (p. 21-23): a Skill or Trade can go 1 step above the normal
+  limit, once. It costs 1 extra point of that kind unless a trait or feature
+  raises it (pack field `ml`: Roguish Finesse for all Skills, Elven/Dwarven/
+  Halfling/Gnomish Trades, Knowledge Divine Domain).
+- Rests: Quick Rest added; Long Rest ends Temp HP and Doomed; Full Rest also
+  ends Exhaustion. "Spend Rest Points" heals 1 HP per point.
+- Bloodied and Well-Bloodied use max HP before Doomed (p. 35).
+- Breath Duration (Might, minimum 1). "Death's Door" stat renamed Death Threshold.
+- Talents: Swift Berserker +2 Speed, Champion's Resolve +1 all Saves, Divine
+  Guidance +1 Skill Point, Steel Fist +1 PD, Pact Armor +1 AD with armor on,
+  Coven's Gift learns 1 Curse Spell. Paragon features each give a Talent.
+  Talents that say "twice" or "a second time" are repeatable; talent level
+  requirements warn.
+- A class without a Spell List learns 1 more Spell the first time it takes the
+  Spellcaster Path (p. 201).
+- Blinded/Deafened no longer auto-fail Awareness (not in the 0.11 text).
+- A natural 1 attack notes Exposed for 1 Round (p. 32). Dwarvish spelling.

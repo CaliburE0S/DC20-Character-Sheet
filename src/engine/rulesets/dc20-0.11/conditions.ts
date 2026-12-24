@@ -1,5 +1,5 @@
 // Conditions for DC20 Beta 0.11: the Conditions List (rulebook p. 177-178)
-// plus the statuses Prone and Invisible (p. 163) and Grappled (p. 45).
+// plus the statuses Prone and Invisible (p. 163) and Grappled (p. 44, 161).
 // Summaries are our own short wording; see the rulebook for full text.
 // Keys stay the same as 0.10 so switching rules keeps a sheet's conditions
 // (Exhaustion is now called Exhausted but keeps the key "exhaustion").
@@ -13,12 +13,12 @@ const single = (key: string, label: string, summary: string, effects: ConditionD
 
 export const CONDITIONS_0_11: ConditionDef[] = [
   stack("bleeding", "Bleeding", "Take X true damage at the start of each of your turns. Patch Wound (1 AP, DC 10 Survival) ends stacks; you can give up healing to end stacks."),
-  stack("burning", "Burning", "Take X fire damage at the start of each of your turns. Treat Burn (1 AP, DC 10 Survival) ends stacks; a gallon of water ends it."),
+  stack("burning", "Burning", "Take X Fire damage at the start of each of your turns. Treat Burn (1 AP, DC 10 Survival) ends stacks; a gallon of water ends it."),
   stack("dazed", "Dazed", "DisADV X on Charisma, Intelligence and Spell Checks. You can't Sustain effects.", [
     { edge: "dis", on: MENTAL_CHECKS },
     { edge: "dis", on: ["attack"], when: "if this is a Spell Check" },
   ]),
-  stack("doomed", "Doomed", "Current and max HP lowered by X; healing restores X less. Ends on a Long Rest.", [{ stat: "hp.max", perStack: -1 }]),
+  stack("doomed", "Doomed", "Current and max HP lowered by X (Bloodied still uses your normal max); healing restores X less. Ends on a Long Rest.", [{ stat: "hp.max", perStack: -1 }]),
   stack("exhaustion", "Exhausted", "−X on all Checks and Saves; Speed and Save DC −X. Exhausted 6: you die."),
   stack("exposed", "Exposed", "Attack Checks against you have ADV X."),
   stack("hindered", "Hindered", "DisADV X on Attack Checks.", [{ edge: "dis", on: ["attack"] }]),
@@ -31,12 +31,9 @@ export const CONDITIONS_0_11: ConditionDef[] = [
 
   single("blinded", "Blinded", "You can't see (others are Unseen to you: they have ADV attacking you, you have DisADV attacking them). All terrain is difficult unless guided.", [
     { edge: "dis", on: ["attack"], when: "if the target is Unseen by you" },
-    { autoFail: ["check.prime"], when: "if this Awareness Check relies on sight" },
   ]),
   single("charmed", "Charmed", "Your charmer has ADV on Checks against you (not Attacks or Checks that force a Save)."),
-  single("deafened", "Deafened", "You can't hear (creatures can be Unheard by you).", [
-    { autoFail: ["check.prime"], when: "if this Awareness Check relies on hearing" },
-  ]),
+  single("deafened", "Deafened", "You can't hear: creatures are Unheard by you (they have ADV attacking you)."),
   single("grappled", "Grappled", "You're Immobilized. Spend 1 AP on a Might or Agility Save against the grappler's Save DC to escape.", [{ noMove: true }]),
   single("immobilized", "Immobilized", "You can't move.", [{ noMove: true }]),
   single("intimidated", "Intimidated", "DisADV on all Checks against the source of the intimidation.", [

@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { ComputedSheet } from "../engine";
   import type { Character, Resources } from "../engine/character";
-  import { adjustResource, applyDamage, applyHealing, applyRest } from "../engine/resources";
+  import { adjustResource, applyDamage, applyHealing, applyRest, spendRestPoints } from "../engine/resources";
 
   let { character, sheet, editable, onchange }: {
     character: Character;
@@ -51,18 +51,26 @@
     <input class="amt" type="number" min="0" placeholder="amount" bind:value={amount} />
     <button onclick={() => { onchange(applyDamage(character, amt())); amount = ""; }}>Damage</button>
     <button onclick={() => { onchange(applyHealing(character, amt())); amount = ""; }}>Heal</button>
+    {#if tracks.some((t) => t.key === "restPoints")}
+      <button title="Spend this many Rest Points during a rest to regain 1 HP each" onclick={() => { onchange(spendRestPoints(character, amt()).character); amount = ""; }}>Spend Rest Points</button>
+    {/if}
     <span class="grow"></span>
     {#each sheet.ruleset.rests as r}
       {#if confirmRest === r.key}
         <button class="primary" onclick={() => { onchange(applyRest(character, r.key)); confirmRest = null; }}>Confirm {r.label}</button>
       {:else}
-        <button onclick={() => (confirmRest = r.key)} title={`Refills: ${r.refill.join(", ")}`}>{r.label}</button>
+        <button onclick={() => (confirmRest = r.key)} title={r.note ?? `Refills: ${r.refill.join(", ")}`}>{r.label}</button>
       {/if}
     {/each}
   </div>
   {#if confirmRest}
     {@const r = sheet.ruleset.rests.find((x) => x.key === confirmRest)}
-    <p class="muted small">{r?.label} refills {r?.refill.map((k) => tracks.find((t) => t.key === k)?.label).join(", ")} to max. <button class="link" onclick={() => (confirmRest = null)}>Cancel</button></p>
+    {@const what = [
+      ...(r?.refill.length ? [`refills ${r.refill.map((k) => tracks.find((t) => t.key === k)?.label).join(", ")} to max`] : []),
+      ...(r?.clearTempHp ? ["ends Temp HP"] : []),
+      ...(r?.clear ?? []).map((k) => `ends ${sheet.ruleset.conditions.find((x) => x.key === k)?.label ?? k}`),
+    ]}
+    <p class="muted small">{r?.label}{what.length ? `: ${what.join(", ")}.` : "."} {r?.note ?? ""} <button class="link" onclick={() => (confirmRest = null)}>Cancel</button></p>
   {/if}
 {/if}
 

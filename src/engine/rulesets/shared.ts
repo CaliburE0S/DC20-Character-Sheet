@@ -39,11 +39,13 @@ export function deriveTrades(
   attrValue: (k: string) => number,
   exhaustion: Part[],
   warnings: string[],
+  /** per-trade Mastery Limit (0.11 lets it be raised by 1); default: the level's limit */
+  limitOf: (key: string) => number = () => masteryLimit(c.level),
 ) {
-  const limit = masteryLimit(c.level);
   for (const t of trades) {
     const mastery = c.skills[`trade.${t.key}`] ?? 0;
-    if (mastery > limit) warnings.push(`${t.label} mastery ${mastery} is above the level ${c.level} limit of ${limit}.`);
+    const limit = limitOf(`trade.${t.key}`);
+    if (mastery > limit) warnings.push(`${t.label} mastery ${mastery} is above its Mastery Limit of ${limit}.`);
     const NAMES: Record<string, string> = { mig: "Might", agi: "Agility", cha: "Charisma", int: "Intelligence" };
     const attrs = t.attributes.map((k) => ({ label: NAMES[k] ?? k, value: attrValue(k) }));
     const best = attrs.reduce((a, b) => (b.value > a.value ? b : a));
@@ -97,6 +99,10 @@ export function deriveBudgets(c: Character, calc: Calc, rs: Ruleset, rules: Buil
   for (const t of activeTraits(c, rs)) {
     const need = missingReq(c, rs, t);
     if (need) warnings.push(`${rs.pack?.items[t]?.n} needs the ${need} trait.`);
+  }
+  for (const id of c.build.picks) {
+    const it = rs.pack?.items[id];
+    if (it?.t === "talent" && it.lv && c.level < it.lv) warnings.push(`${it.n} requires level ${it.lv}.`);
   }
   for (const o of optionChoices(c, rs)) {
     for (const id of o.picked) {

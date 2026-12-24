@@ -9,8 +9,8 @@ import type { Ruleset } from "../../ruleset";
 import { CONDITIONS_0_11 } from "./conditions";
 import { cantMove, conditionParts } from "../../conditions";
 import { highest, noted, sum, type Part } from "../../calc";
-import { deriveBudgets, deriveTrades, exhaustionPart, masteryLimit, TRADES_0_10 } from "../shared";
-import { buildParts, classStep, type BuildRules, type Pack } from "../../build";
+import { deriveBudgets, deriveTrades, exhaustionPart, TRADES_0_10 } from "../shared";
+import { buildParts, classStep, masteryCap, type BuildRules, type Pack } from "../../build";
 import PACK from "./pack.json";
 import EQUIPMENT from "./equipment.json";
 import { help0_11 } from "./help";
@@ -47,7 +47,7 @@ const TRADES = [
 
 // Languages (p. 19-20); everyone is Fluent in Common (p. 23).
 const LANGUAGES = [
-  ...["Common", "Common Sign", "Human", "Dwarven", "Elvish", "Gnomish", "Halfling", "Orcish"].map((l) => ({ group: "Mortal", label: l })),
+  ...["Common", "Common Sign", "Human", "Dwarvish", "Elvish", "Gnomish", "Halfling", "Orcish"].map((l) => ({ group: "Mortal", label: l })),
   ...["Giant", "Draconic", "Fey", "Elemental"].map((l) => ({ group: "Exotic", label: l })),
   ...["Celestial", "Fiendish"].map((l) => ({ group: "Divine", label: l })),
   { group: "Outer", label: "Deep Speech" },
@@ -66,6 +66,7 @@ const BUILD_RULES: BuildRules = {
   languagePoints: 2, // p. 23: Background grants Common Fluency and 2 Language Points
   ancestryPointsAt: { 1: 5, 5: 2 },
   talentLevels: [2, 4, 6, 8],
+  buyLimit: true,
 };
 const SAVE_POINTS_PER_ATTRIBUTE = 3; // p. 28
 
@@ -136,7 +137,7 @@ export const dc20_0_11: Ruleset = {
         { key: "hp.max", label: "Max HP" },
         { key: "hp.bloodied", label: "Bloodied at" },
         { key: "hp.wellBloodied", label: "Well-Bloodied at" },
-        { key: "deathThreshold", label: "Death's Door" },
+        { key: "deathThreshold", label: "Death Threshold" },
         { key: "sp.max", label: "Max Stamina" },
         { key: "mp.max", label: "Max Mana" },
         { key: "spendLimit", label: "Stamina / Mana spend limit" },
@@ -150,6 +151,7 @@ export const dc20_0_11: Ruleset = {
         { key: "speed", label: "Speed" },
         { key: "startingMovement", label: "Starting Movement" },
         { key: "jump", label: "Jump Distance" },
+        { key: "breath", label: "Breath Duration" },
       ],
     },
     { group: "Skills", stats: SKILLS.map((s) => ({ key: `skill.${s.key}`, label: s.label })) },
@@ -162,20 +164,27 @@ export const dc20_0_11: Ruleset = {
   equipment: EQUIPMENT as EquipmentCatalog,
   help: help0_11,
   buildRules: BUILD_RULES,
-  // subsystems/target/target.mjs (features branch): Heavy adds Tier, Brutal
-  // adds 2 x Tier, a Critical adds Tier; a natural 1 misses.
+  // p. 32, 38: Heavy (beat by 5) adds Tier, Brutal (beat by 10) adds Tier again,
+  // a natural 20 is a Critical Hit (always hits, +Tier); a natural 1 misses.
   attackRules: {
     critOn: 20,
     critMissOn: 1,
+    // p. 32: a Critical Failure on an Attack misses and leaves you Exposed for 1 Round.
+    critMissNote: "Natural 1: critical failure. The attack misses, and you're Exposed for 1 Round (attacks against you have ADV) or until you're attacked. Your GM may use Hindered instead.",
     critDamage: (level) => tierOf(level),
     tierStep: 5,
     tierDamage: (tier, level) => tier * tierOf(level),
   },
   // Rest refills (dataModel/fields/actor/resources.mjs): grit removed.
+  // Rests (p. 181, 35, 42-43): spend Rest Points for HP during any rest; SP
+  // comes back on a Short or Long Rest, MP and Rest Points on a Long Rest.
+  // A Long Rest ends Doomed and Temp HP; a Full Rest also ends Exhaustion.
   rests: [
-    { key: "short", label: "Short Rest", refill: ["sp"] },
-    { key: "long", label: "Long Rest", refill: ["sp", "mp", "restPoints"] },
-    { key: "full", label: "Full Rest", refill: ["sp", "mp", "restPoints"] },
+    { key: "quick", label: "Quick Rest", refill: [], note: "10 minutes. Spend Rest Points to regain HP." },
+    { key: "short", label: "Short Rest", refill: ["sp"], note: "1 hour, at most 2 a day. Spend Rest Points to regain HP." },
+    { key: "long", label: "Long Rest", refill: ["sp", "mp", "restPoints"], clearTempHp: true, clear: ["doomed"],
+      note: "8 hours. Spend leftover Rest Points first (they refill after 4 hours). Each 4 hours of sleep removes 1 Exhaustion: lower it yourself." },
+    { key: "full", label: "Full Rest", refill: ["sp", "mp", "restPoints"], clearTempHp: true, clear: ["doomed", "exhaustion"], note: "24 hours somewhere safe." },
   ],
 
   derive(c, calc) {
@@ -205,7 +214,7 @@ export const dc20_0_11: Ruleset = {
       const pts = Math.max(0, Math.min(SAVE_POINTS_PER_ATTRIBUTE, raw));
       spent += pts;
       const parts = [...(pts ? [{ label: "Save Points", value: pts }] : []), ...exh];
-      calc.stat(`save.${a.key}`, sum(A(a.key), CM), parts);
+      calc.stat(`save.${a.key}`, sum(A(a.key), CM), [...parts, ...buildParts(c, dc20_0_11, `save.${a.key}`)]);
     }
     calc.stat("savePoints.left", sum({ label: "Save Points", value: spMax }, { label: "Assigned", value: -spent }));
     if (spent > spMax) warnings.push(`${spent} Save Points are assigned but only ${spMax} are available.`);
@@ -226,10 +235,13 @@ export const dc20_0_11: Ruleset = {
     const r = c.resources;
     // With the creator, the class table gives the base; anything typed in is added as "Other".
     const typed = (label: string, value: number, cls: Part | null) => (cls ? [cls, ...(value ? [{ label: `Other ${label}`, value }] : [])] : [{ label: `${label} from class`, value }]);
-    const hpMax = calc.stat("hp.max", sum(...typed("HP", r.hpBase, classStep(c, dc20_0_11, "hp", "HP")), A("mig")),
-      [...buildParts(c, dc20_0_11, "hp.max"), ...conditionParts(c, dc20_0_11, "hp.max")]);
-    calc.stat("hp.bloodied", noted(Math.floor(hpMax / 2), "half of max HP, rounded down", { label: "Max HP", value: hpMax }));
-    calc.stat("hp.wellBloodied", noted(Math.floor(hpMax / 4), "a quarter of max HP, rounded down", { label: "Max HP", value: hpMax }));
+    const hpStart = [...typed("HP", r.hpBase, classStep(c, dc20_0_11, "hp", "HP")), A("mig")];
+    const hpTemp = conditionParts(c, dc20_0_11, "hp.max");
+    const hpMax = calc.stat("hp.max", sum(...hpStart), [...buildParts(c, dc20_0_11, "hp.max"), ...hpTemp]);
+    // p. 35: thresholds use max HP before temporary changes such as Doomed.
+    const hpBase = hpMax - hpTemp.reduce((t, p) => t + p.value, 0);
+    calc.stat("hp.bloodied", noted(Math.floor(hpBase / 2), "half of max HP (before Doomed), rounded down", { label: "Max HP", value: hpBase }));
+    calc.stat("hp.wellBloodied", noted(Math.floor(hpBase / 4), "a quarter of max HP (before Doomed), rounded down", { label: "Max HP", value: hpBase }));
     calc.stat("deathThreshold", noted(-(prime + cm), "minus (Prime + Combat Mastery)", PRIME, CM));
     calc.stat("sp.max", sum(...typed("Stamina", r.spBase, classStep(c, dc20_0_11, "sp", "Stamina"))), buildParts(c, dc20_0_11, "sp.max"));
     calc.stat("mp.max", sum(...typed("Mana", r.mpBase, classStep(c, dc20_0_11, "mp", "Mana"))), buildParts(c, dc20_0_11, "mp.max"));
@@ -245,16 +257,20 @@ export const dc20_0_11: Ruleset = {
     calc.stat("startingMovement", sum({ label: "Base", value: 2 }, A("agi")), buildParts(c, dc20_0_11, "startingMovement"));
     // Jump Distance (p. 153): Agility, minimum 1.
     calc.stat("jump", noted(Math.max(1, attr("agi")), "Agility, minimum 1", A("agi")), buildParts(c, dc20_0_11, "jump"));
+    // Breath Duration (p. 188): Might, minimum 1.
+    calc.stat("breath", noted(Math.max(1, attr("mig")), "Might, minimum 1", A("mig")), buildParts(c, dc20_0_11, "breath"));
 
-    // Skills: attribute + 2 x mastery, passive = modifier + 10.
-    const limit = Math.min(masteryLimit(level), MAX_MASTERY);
+    // Skills: attribute + 2 x mastery, passive = modifier + 10. The Mastery
+    // Limit can be raised by 1 per Skill/Trade by a feature or 1 point (p. 21-23).
+    const limitOf = (key: string) => Math.min(masteryCap(c, dc20_0_11, key).max, MAX_MASTERY);
     for (const s of SKILLS) {
       const mastery = c.skills[s.key] ?? 0;
-      if (mastery > limit) warnings.push(`${s.label} mastery ${mastery} is above the level ${level} limit of ${limit}.`);
+      const limit = limitOf(s.key);
+      if (mastery > limit) warnings.push(`${s.label} mastery ${mastery} is above its Mastery Limit of ${limit}.`);
       const mod = calc.stat(`skill.${s.key}`, sum(A(s.attribute), { label: `Mastery ${mastery} × 2`, value: 2 * mastery }), exh);
       calc.stat(`passive.${s.key}`, sum({ label: s.label, value: mod }, { label: "Base", value: 10 }));
     }
-    deriveTrades(c, calc, TRADES, attr, exh, warnings);
+    deriveTrades(c, calc, TRADES, attr, exh, warnings, limitOf);
     deriveBudgets(c, calc, dc20_0_11, BUILD_RULES, attr("int"), warnings);
     return warnings;
   },

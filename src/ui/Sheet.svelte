@@ -237,6 +237,7 @@
     {#if rs.pack?.actions}
       <details class="trades turn">
         <summary>Your turn: what you can do</summary>
+        <p class="muted small">You have 4 AP each round and get them back at the end of your turn{sheet.values["sp.max"] > 0 ? `, along with half your max Stamina (${Math.ceil(sheet.values["sp.max"] / 2)})` : ""}. On your first turn you can also move your Starting Movement ({sheet.values.startingMovement} Spaces) for free.</p>
         {#each rs.pack.actions as g (g.group)}
           <div class="agroup"><span class="muted small">{g.group}:</span>
             {#each g.items as id, i (id)}{i ? " · " : ""}<RulesText pack={rs.pack} {id} />{/each}</div>

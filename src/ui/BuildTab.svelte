@@ -4,7 +4,7 @@
   // each item shows its rulebook page.
   import { computeSheet, type ComputedSheet } from "../engine";
   import type { Character } from "../engine/character";
-  import { startBuild, missingReq, activeTraits, buildAncestry, buildClass, emptyBuild, filterLabel, grantedFeatures, levelGains, optionChoices, pickable, pickGrants, subclassFeatures, type Build } from "../engine/build";
+  import { baseMasteryLimit, masteryCap, startBuild, missingReq, activeTraits, buildAncestry, buildClass, emptyBuild, filterLabel, grantedFeatures, levelGains, optionChoices, pickable, pickGrants, subclassFeatures, type Build } from "../engine/build";
   import RulesText from "./RulesText.svelte";
   import Fold from "./Fold.svelte";
   import PickList from "./PickList.svelte";
@@ -86,7 +86,8 @@
   const granted = $derived(grantedFeatures(character, rs));
   // Options inside features and talents (Monk Stances, Divine Domains...).
   const choices = $derived(new Map(optionChoices(character, rs).map((o) => [o.id, o])));
-  const tooLow = (talents: boolean) => [...choices.values()].filter((o) => pack.talents.includes(o.id) === talents).flatMap((o) => o.picked)
+  const tooLow = (talents: boolean) => [...[...choices.values()].filter((o) => pack.talents.includes(o.id) === talents).flatMap((o) => o.picked),
+    ...(talents ? (b?.picks ?? []).filter((id) => pack.talents.includes(id)) : [])]
     .filter((id) => (pack.items[id]?.lv ?? 0) > character.level).map((id) => `${name(id)} needs level ${pack.items[id].lv}`);
   const openOptions = (talents: boolean) => [...choices.values()].filter((o) => o.count < o.max && pack.talents.includes(o.id) === talents).map((o) => `choose ${o.label}${o.max - o.count > 1 ? "s" : ""}`);
   const typedBases = $derived(cls && (character.resources.hpBase || character.resources.spBase || character.resources.mpBase));
@@ -95,7 +96,13 @@
   const sign = (n: number) => (n >= 0 ? `+${n}` : `${n}`);
   const MASTERY = ["—", "Novice", "Adept", "Expert", "Master", "Grandmaster"];
   const attrLimit = $derived(3 + Math.floor(character.level / 5)); // Attribute Limit (p. 186)
-  const skillLimit = $derived(Math.min(1 + Math.floor(character.level / 5), 5));
+  const skillLimit = $derived(baseMasteryLimit(character.level));
+  /** Marks the mastery step that's above the normal limit: what raises it. */
+  function limitNote(key: string, i: number): string {
+    const cap = masteryCap(character, rs, key);
+    if (i <= cap.base) return "";
+    return cap.free ? ` (${cap.free})` : " (+1 point for the limit)";
+  }
   function setAttr(k: string, n: number) { onchange({ ...character, attributes: { ...character.attributes, [k]: n } }); }
   function setSkill(k: string, n: number) { onchange({ ...character, skills: { ...character.skills, [k]: n } }); }
   const bgSummary = $derived([
@@ -243,13 +250,13 @@
   </Fold>
 
   <Fold id="background" title="3. Background" summary={bgSummary} alert={bgAlert}>
-    <p class="muted small">Your Background is what you did before adventuring (p. 187): spend Skill, Trade and Language Points on what fits. Skills can go up to {MASTERY[skillLimit]} at level {character.level}.</p>
+    <p class="muted small">Your Background is what you did before adventuring (p. 187): spend Skill, Trade and Language Points on what fits. Skills and Trades can go up to {MASTERY[skillLimit]} at level {character.level}. One step higher ({MASTERY[Math.min(skillLimit + 1, 5)]}) costs 1 extra point to raise that Skill or Trade's limit (p. 21-23), or is free if a trait or feature raises it.</p>
     <h3>Skills <span class="muted small">{left("skill")} of {max("skill")} points left</span></h3>
     <div class="mgrid">
       {#each rs.skills as sk}
         <label class="mrow"><span>{sk.label}</span>
           <select value={character.skills[sk.key] ?? 0} disabled={!editable} onchange={(e) => setSkill(sk.key, Number(e.currentTarget.value))}>
-            {#each MASTERY.slice(0, Math.max(skillLimit, character.skills[sk.key] ?? 0) + 1) as m, i}<option value={i}>{m}</option>{/each}
+            {#each MASTERY.slice(0, Math.max(masteryCap(character, rs, sk.key).max, character.skills[sk.key] ?? 0) + 1) as m, i}<option value={i}>{m}{limitNote(sk.key, i)}</option>{/each}
           </select></label>
       {/each}
     </div>
@@ -259,7 +266,7 @@
         {#each rs.trades as t}
           <label class="mrow"><span>{t.label}</span>
             <select value={character.skills[`trade.${t.key}`] ?? 0} disabled={!editable} onchange={(e) => setSkill(`trade.${t.key}`, Number(e.currentTarget.value))}>
-              {#each MASTERY.slice(0, Math.max(skillLimit, character.skills[`trade.${t.key}`] ?? 0) + 1) as m, i}<option value={i}>{m}</option>{/each}
+              {#each MASTERY.slice(0, Math.max(masteryCap(character, rs, `trade.${t.key}`).max, character.skills[`trade.${t.key}`] ?? 0) + 1) as m, i}<option value={i}>{m}{limitNote(`trade.${t.key}`, i)}</option>{/each}
             </select></label>
         {/each}
       </div>
@@ -412,7 +419,7 @@
           {#if gains.talent}<li>A Talent</li>{/if}
           {#each gains.features as id}<li>{name(id)}</li>{/each}
           {#each gains.choices as c}<li>Choose: {c}</li>{/each}
-          {#if next === 5 || next === 10 || next === 15 || next === 20}<li>Skill mastery limit goes up</li>{/if}
+          {#if next === 5 || next === 10 || next === 15 || next === 20}<li>Attribute Limit and Skill/Trade Mastery Limit go up by 1</li>{/if}
         </ul>
         <p class="muted small">Your current HP goes up by the max HP gained. Spend the new points afterwards.</p>
         <button class="primary" onclick={() => { onchange({ ...character, level: next, resources: { ...character.resources, hp: character.resources.hp + (gains?.hp ?? 0) } }); confirmLevel = false; }}>Confirm level {next}</button>

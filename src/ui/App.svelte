@@ -188,8 +188,8 @@
     const rules = getRuleset(shown?.ruleset ?? LATEST_RULESET).attackRules;
     const out = attackOutcome(rules, res.total, natural, r.damage, shown?.level ?? 1);
     const detail = [`d20 ${natural} ${sgn(r.modifier)}${out.crit ? ", natural 20: critical" : ""}`];
-    if (out.critMiss) detail.push("Natural 1: critical miss, no damage.");
-    for (const t of out.tiers) detail.push(`${t.label} (defense ${t.maxDefense} or less): ${t.damage} damage`);
+    if (out.critMiss) detail.push(rules.critMissNote ?? "Natural 1: critical miss, no damage.");
+    for (const [i, t] of out.tiers.entries()) detail.push(out.crit && i === 0 ? `${t.label} (hits whatever the defense): ${t.damage} damage` : `${t.label} (defense ${t.maxDefense} or less): ${t.damage} damage`);
     if (!out.critMiss && rules.beyondBrutalEvery) detail.push(`+1 more damage for every further ${rules.beyondBrutalEvery} over.`);
     detail.push(...notes);
     lastRoll = { label, text: String(res.total), ok: true, detail };

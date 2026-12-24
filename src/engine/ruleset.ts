@@ -14,6 +14,8 @@ export interface AttackRules {
   tierStep: number;
   /** extra damage for a Heavy (1) or Brutal (2) hit */
   tierDamage(tier: 1 | 2, level: number): number;
+  /** what a natural 1 means, shown after the roll */
+  critMissNote?: string;
   /** if set: one more damage per this many points beyond Brutal */
   beyondBrutalEvery?: number;
 }
@@ -68,7 +70,7 @@ export interface Ruleset {
   /** `columns` fixes the number of tiles per row (e.g. a stat and its tiers). */
   layout: { group: string; columns?: number; stats: { key: string; label: string; span?: number }[] }[];
   /** Rests and which resources each one refills to max (ported, not invented). */
-  rests: { key: string; label: string; refill: ResourceKey[] }[];
+  rests: { key: string; label: string; refill: ResourceKey[]; note?: string; clearTempHp?: boolean; clear?: string[] }[];
   /** Combat quick view: stats for its top row, then whole layout groups. */
   combat: { stats: string[]; groups: string[] };
   /** Conditions for the tracker, with a one-line summary and their automatic effects. */

@@ -74,7 +74,8 @@ describe("0.11 creator math", () => {
     const x = v(c);
     expect(x["sp.max"]).toBe(2 + 1 + 1 + 1 + 1); // table to 7 + Martial Path
     expect(x["mp.max"]).toBe(3);
-    expect(x["points.spells.max"]).toBe(1);
+    // p. 201: a class without a Spell List learns 1 more Spell the first time it takes the Spellcaster Path.
+    expect(x["points.spells.max"]).toBe(2);
     const names = grantedFeatures(c, dc20_0_11).map((id) => pack.items[id].n);
     expect(names).toEqual(expect.arrayContaining(["Rage", "Expert Berserker", "Raging Elements", "Expert Elemental Fury"]));
     expect(names).not.toContain("Master Elemental Fury");
@@ -258,5 +259,46 @@ describe("0.11 trait requirements", () => {
     const g = (traits: string[]) => computeSheet(hero({}, { ancestry: anc("Gnome").id, traits })).warnings.join(" ");
     expect(g(["a.gnome.thorough-analysis"])).toMatch(/Thorough Analysis needs the Rapid Analysis trait/);
     expect(g(["a.gnome.thorough-analysis", "a.gnome.rapid-analysis"])).not.toMatch(/needs the/);
+  });
+});
+
+describe("0.11 full rules pass", () => {
+  it("raising a Skill or Trade's Mastery Limit costs 1 point unless a feature raises it (p. 21-23)", () => {
+    const adept = hero({ skills: { ath: 2 } });
+    expect(computeSheet(adept).warnings.join(" ")).not.toMatch(/Mastery Limit/);
+    expect(v(adept)["points.skill.left"]).toBe(v(hero())["points.skill.left"] - 3);
+    expect(computeSheet(hero({ skills: { ath: 3 } })).warnings.join(" ")).toMatch(/Athletics mastery 3 is above its Mastery Limit of 2/);
+    const rogue = hero({ skills: { ath: 2 } }, { class: cls("Rogue").id });
+    expect(v(rogue)["points.skill.left"]).toBe(v(hero({}, { class: cls("Rogue").id }))["points.skill.left"] - 2);
+    const elf = (skills: Record<string, number>) => hero({ skills }, { ancestry: anc("Elf").id, traits: ["a.elf.elven-trades"] });
+    expect(v(elf({ "trade.arc": 2 }))["points.trade.left"]).toBe(v(elf({}))["points.trade.left"] - 2);
+    expect(v(elf({ "trade.bla": 2 }))["points.trade.left"]).toBe(v(elf({}))["points.trade.left"] - 3);
+  });
+
+  it("talent numbers: Champion's Resolve saves, Swift Berserker Speed, Paragon talents", () => {
+    const champ = hero({}, { class: cls("Champion").id, picks: ["t.champion.champions-resolve"] });
+    expect(v(champ)["save.agi"]).toBe(v(hero({}, { class: cls("Champion").id }))["save.agi"] + 1);
+    expect(v(hero({ level: 2 }, { picks: ["t.berserker.swift-berserker"] })).speed).toBe(v(hero()).speed + 2);
+    const para = hero({ level: 3 }, { picks: ["sub.paragon"] });
+    expect(v(para)["points.talents.max"]).toBe(2);
+    expect(computeSheet(hero({ level: 2 }, { picks: ["t.general.healthy"] })).warnings.join(" ")).toMatch(/Healthy requires level 6/);
+  });
+
+  it("Bloodied ignores Doomed, Breath Duration, rests", async () => {
+    const { applyRest, spendRestPoints } = await import("../src/engine/resources");
+    const doomed = hero({ conditions: { doomed: { stacks: 2, note: "" } } });
+    expect(v(doomed)["hp.max"]).toBe(v(hero())["hp.max"] - 2);
+    expect(v(doomed)["hp.bloodied"]).toBe(v(hero())["hp.bloodied"]);
+    expect(v(hero()).breath).toBe(2);
+    const tired = { ...doomed, resources: { ...doomed.resources, tempHp: 3 }, conditions: { ...doomed.conditions, exhaustion: { stacks: 1, note: "" } } } as Character;
+    const long = applyRest(tired, "long");
+    expect(long.conditions.doomed).toBeUndefined();
+    expect(long.conditions.exhaustion).toBeDefined();
+    expect(long.resources.tempHp).toBe(0);
+    expect(applyRest(tired, "full").conditions.exhaustion).toBeUndefined();
+    const hurt = { ...hero(), resources: { ...hero().resources, hp: 3, restPoints: 5 } };
+    const r = spendRestPoints(hurt, 4);
+    expect(r.character.resources.hp).toBe(7);
+    expect(r.character.resources.restPoints).toBe(1);
   });
 });

@@ -198,6 +198,25 @@ EXTRA = {
     "c.bard.expert-bard": [["points.skill", 2]],  # p. 224
     "c.sorcerer.expert-sorcerer": [],  # p. 265: depends on the Sorcerous Origin
     "c.warlock.expert-warlock": [["hp.max", 1]],  # p. 276: Pact Boon options not applied
+    "t.berserker.swift-berserker": [["speed", 2]],  # p. 192 "You gain +2 Speed"
+    "t.champion.champions-resolve": [[f"save.{a}", 1] for a in ("mig", "agi", "int", "cha")],  # p. 193
+    "t.cleric.divine-guidance": [["points.skill", 1]],  # p. 193 "You gain 1 Skill point"
+    "t.monk.steel-fist": [["pd", 1]],  # "You gain +1 PD"
+    "o.pact-boon.pact-armor": [["ad", 1, "armor"]],  # +1 AD while wearing the Pact Armor
+    # p. 201: each Paragon feature is a Class Talent or a General Talent.
+    "sf.paragon.adept": [["known.talents", 1]],
+    "sf.paragon.expert": [["known.talents", 1]],
+    "sf.paragon.master": [["known.talents", 1]],
+}
+# Mastery Limit +1 for free (p. 21-23): which Skills ("skill.*" = all) or Trades.
+KNOWLEDGE = ["trade.arc", "trade.eng", "trade.his", "trade.nat", "trade.occ", "trade.rel"]
+LIMIT_UP = {
+    "c.rogue.roguish-finesse": ["skill.*"],  # Skill Expertise
+    "o.divine-domain.knowledge": KNOWLEDGE,
+    "a.elf.elven-trades": ["trade.arc", "trade.his", "trade.ill"],
+    "a.dwarf.dwarven-trades": ["trade.bla", "trade.bre", "trade.mas"],
+    "a.halfling.halfling-trades": ["trade.ani", "trade.her", "trade.nat"],
+    "a.gnome.gnomish-trades": ["trade.cry", "trade.eng", "trade.tin"],
 }
 
 def gated(text):
@@ -210,6 +229,7 @@ GRANTS = {  # checked by hand
     "c.bard.expert-bard": [["spells", 1]],  # p. 224, from any Spell List
     "c.sorcerer.expert-sorcerer": [],  # p. 265: Awakening Event option only
     "c.warlock.expert-warlock": [],  # p. 276: Pact Boon options only
+    "sf.wizard.witch.covens-gift": [["spells", 1, {"tags": ["Curse"]}]],  # Curse Adept
     "a.fiendborn.fiendish-magic": [["spells", 1, {"tags": ["Charmed", "Communication", "Ailment"], "note": "or your Fiendish Origin's tag"}]],  # p. 214
 }
 
@@ -217,7 +237,7 @@ def add(id_, name, page, t, text="", **extra):
     it = {"n": name, "p": page, "t": t, **extra}
     e = EXTRA[id_] if id_ in EXTRA else effects(text)
     g = GRANTS[id_] if id_ in GRANTS else [grant(m) for m in LEARN.finditer(gated(text))]
-    e = [x for x in e if not x[0].startswith("known.")] + [[f"known.{x[0]}", x[1]] for x in g]
+    e = [x for x in e if x[0] not in ("known.spells", "known.maneuvers")] + [[f"known.{x[0]}", x[1]] for x in g]
     if e:
         it["e"] = e
     if any(len(x) > 2 for x in g):
@@ -227,6 +247,8 @@ def add(id_, name, page, t, text="", **extra):
     req = re.search(r"\(Requires:? ([^)]*?)(?: Trait)?\)", text) if t == "trait" else None
     if req:
         it["req"] = req.group(1).strip()
+    if id_ in LIMIT_UP:
+        it["ml"] = LIMIT_UP[id_]
     items[id_] = it
     return id_
 
@@ -697,11 +719,16 @@ for name, tpage, *_ in CLASSES:
     if intro:
         option_text[f"class.{slug(name)}"] = to_html(intro)
 
-# Talents you can take more than once (their text says so).
+# Talents you can take more than once (their text says so: "multiple times",
+# "twice", or "a second time" from Level 15), and the level they require.
 for tid in [t[0] for t in talents]:
     b = block(items[tid]["n"], items[tid]["p"], HEADINGS)
-    if b and "take this Talent multiple times" in " ".join(x[1] for x in b):
+    words = " ".join(x[1] for x in b) if b else ""
+    if re.search(r"take this Talent (multiple times|twice|a second time)", words):
         items[tid]["r"] = True
+    lv = re.search(r"Requirements?:[^.]*?\bLevel (\d+)", words)
+    if lv:
+        items[tid]["lv"] = int(lv.group(1))
 # p. 281: School Magic spells come from the School picked as the option.
 for g in items["c.wizard.spell-school-initiate"]["g"]:
     g[2].pop("note", None)

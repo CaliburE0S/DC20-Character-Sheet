@@ -45,5 +45,26 @@ export function applyRest(c: Character, restKey: string): Character {
     const max = sheet.values[`${k}.max`];
     if (max !== undefined) res[k] = max;
   }
-  return { ...c, resources: res };
+  if (rest.clearTempHp) res.tempHp = 0;
+  let conditions = c.conditions;
+  if (rest.clear?.some((k) => conditions?.[k])) {
+    conditions = { ...conditions };
+    for (const k of rest.clear) delete conditions[k];
+  }
+  // Max HP can change (Doomed ends); keep HP that was full, full.
+  const next = { ...c, resources: res, ...(conditions !== c.conditions ? { conditions } : {}) };
+  if (conditions !== c.conditions) {
+    const before = sheet.values["hp.max"];
+    const after = computeSheet(next).values["hp.max"];
+    if (after > before && c.resources.hp >= before) next.resources = { ...next.resources, hp: c.resources.hp + (after - before) };
+  }
+  return next;
+}
+
+/** Spend up to `amount` Rest Points to regain 1 HP each (p. 181), never above max HP. Returns the points spent too. */
+export function spendRestPoints(c: Character, amount: number): { character: Character; spent: number } {
+  const max = computeSheet(c).values["hp.max"];
+  const spent = Math.max(0, Math.min(Math.trunc(amount), c.resources.restPoints ?? 0, max - c.resources.hp));
+  if (!spent) return { character: c, spent: 0 };
+  return { character: { ...c, resources: { ...c.resources, hp: c.resources.hp + spent, restPoints: c.resources.restPoints - spent } }, spent };
 }
