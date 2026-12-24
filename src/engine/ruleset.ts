@@ -63,7 +63,8 @@ export interface Ruleset {
   /** Languages: mastery (1 Limited, 2 Fluent) stored in `skills` under `lang.<key>`; `free` = known Fluent by everyone. */
   languages?: { key: string; label: string; group: string; free?: boolean }[];
   /** Resource tracks shown on the sheet, in order, with the stat holding each maximum. */
-  resources: { key: ResourceKey; label: string; max?: string }[];
+  /** `optional`: shown only while its max is above 0 (Grit from the Grit Talent). */
+  resources: { key: ResourceKey; label: string; max?: string; optional?: boolean }[];
   /** Save points: extra points players put into attribute saves (0.11). */
   savePoints?: { perAttributeMax: number };
   /** UI layout: groups of stat keys with labels. The UI renders whatever this lists. */
@@ -84,6 +85,8 @@ export interface Ruleset {
   buildRules?: BuildRules;
   /** Attack outcome rules (ported from dc20rpg, not invented). */
   attackRules: AttackRules;
+  /** ADV/DisADV that equipped gear puts on your own rolls (0.11 Heavy Armor: DisADV on Agility Saves). */
+  gearEdges?: (c: Character) => { label: string; edge: "adv" | "dis"; on: RollScope[] }[];
   /** Compute every derived stat. Must only call calc.stat / calc.get. */
   derive(c: Character, calc: Calc): string[];
 }

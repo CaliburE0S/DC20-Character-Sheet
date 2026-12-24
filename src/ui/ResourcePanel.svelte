@@ -11,7 +11,7 @@
   } = $props();
 
   // The ruleset decides which resources exist (0.11 has no Grit).
-  const tracks = $derived(sheet.ruleset.resources);
+  const tracks = $derived(sheet.ruleset.resources.filter((t) => !t.optional || (t.max && (sheet.values[t.max] ?? 0) > 0)));
   let amount = $state("");
   let confirmRest = $state<string | null>(null);
   const v = $derived(sheet.values);

@@ -301,4 +301,22 @@ describe("0.11 full rules pass", () => {
     expect(r.character.resources.hp).toBe(7);
     expect(r.character.resources.restPoints).toBe(1);
   });
+
+  it("Grit Talent, languages from features, Heavy Armor, Standard Array and Roll", async () => {
+    const { rollEffects } = await import("../src/engine/conditions");
+    const { applyRest } = await import("../src/engine/resources");
+    const grit = hero({ level: 2 }, { picks: ["t.general.grit"] });
+    expect(v(grit)["grit.max"]).toBe(4);
+    expect(applyRest({ ...grit, resources: { ...grit.resources, grit: 0 } }, "long").resources.grit).toBe(4);
+    const rogue = hero({}, { class: cls("Rogue").id });
+    expect(v(rogue)["points.language.max"]).toBe(4);
+    const heavy = hero({ equipment: [{ id: "a", name: "Heavy Armor (Tempered)", kind: "armor", equipped: true, pdBonus: 0, adBonus: 0, attackBonus: 0, damage: "", notes: "" }] });
+    expect(rollEffects(heavy, dc20_0_11, ["save.agi"]).edge).toBe(-1);
+    expect(rollEffects(heavy, dc20_0_11, ["save.mig"]).edge).toBe(0);
+    const arr = hero({ attributes: { mig: 3, agi: 1, int: 0, cha: -2 } }, { base: { method: "array", values: { mig: 3, agi: 1, int: 0, cha: -2 } } });
+    expect(v(arr)["points.attr.left"]).toBe(2);
+    expect(computeSheet(arr).warnings.join(" ")).not.toMatch(/Standard Array/);
+    const rolled = hero({ attributes: { mig: 2, agi: 0, int: -1, cha: -2 } }, { base: { method: "roll", values: { mig: 2, agi: 0, int: -1, cha: -2 } } });
+    expect(v(rolled)["points.attr.max"]).toBe(4 + 2 + 1 + 0 + 2);
+  });
 });

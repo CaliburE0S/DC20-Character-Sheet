@@ -4,7 +4,7 @@
   // each item shows its rulebook page.
   import { computeSheet, type ComputedSheet } from "../engine";
   import type { Character } from "../engine/character";
-  import { baseMasteryLimit, masteryCap, startBuild, missingReq, activeTraits, buildAncestry, buildClass, emptyBuild, filterLabel, grantedFeatures, levelGains, optionChoices, pickable, pickGrants, subclassFeatures, type Build } from "../engine/build";
+  import { STANDARD_ARRAY, baseMasteryLimit, featureLanguages, masteryCap, startBuild, missingReq, activeTraits, buildAncestry, buildClass, emptyBuild, filterLabel, grantedFeatures, levelGains, optionChoices, pickable, pickGrants, subclassFeatures, type Build } from "../engine/build";
   import RulesText from "./RulesText.svelte";
   import Fold from "./Fold.svelte";
   import PickList from "./PickList.svelte";
@@ -102,6 +102,35 @@
     const cap = masteryCap(character, rs, key);
     if (i <= cap.base) return "";
     return cap.free ? ` (${cap.free})` : " (+1 point for the limit)";
+  }
+  const METHODS = [{ k: "buy", label: "Point Buy" }, { k: "array", label: "Standard Array" }, { k: "roll", label: "Roll" }] as const;
+  const method = $derived(b?.base?.method ?? "buy");
+  /** Switch method: attributes reset to the method's starting values. */
+  function setMethod(m: string) {
+    const keys = rs.attributes.map((a) => a.key);
+    if (m === "buy") {
+      const { base: _drop, ...rest } = character.build ?? emptyBuild();
+      onchange({ ...character, build: rest, attributes: Object.fromEntries(keys.map((k) => [k, -2])) as Character["attributes"] });
+    } else {
+      const values = m === "array" ? Object.fromEntries(keys.map((k, i) => [k, STANDARD_ARRAY[i]])) : {};
+      onchange({ ...character, build: { ...(character.build ?? emptyBuild()), base: { method: m as "array" | "roll", values } },
+        attributes: Object.fromEntries(keys.map((k) => [k, values[k] ?? -2])) as Character["attributes"] });
+    }
+  }
+  /** Set one starting value (array: swaps with the attribute that had it). Bonus points already spent stay on top. */
+  function setBase(k: string, n: number) {
+    const base = character.build?.base;
+    if (!base) return;
+    const values = { ...base.values };
+    const attrs = { ...character.attributes } as Record<string, number>;
+    const old = values[k];
+    if (base.method === "array" && old !== undefined) {
+      const other = Object.keys(values).find((x) => x !== k && values[x] === n);
+      if (other) { attrs[other] += old - values[other]; values[other] = old; }
+    }
+    attrs[k] += n - (old ?? -2);
+    values[k] = n;
+    onchange({ ...character, attributes: attrs as Character["attributes"], build: { ...(character.build ?? emptyBuild()), base: { ...base, values } } });
   }
   function setAttr(k: string, n: number) { onchange({ ...character, attributes: { ...character.attributes, [k]: n } }); }
   function setSkill(k: string, n: number) { onchange({ ...character, skills: { ...character.skills, [k]: n } }); }
@@ -201,20 +230,30 @@
     <p class="muted small">The steps follow Player Character Creation in the rulebook (p. 186). Click a step to go to it.</p>
   </Fold>
   <Fold id="attributes" title="1. Attributes" summary={rs.attributes.map((a) => `${a.label.slice(0, 3)} ${sign(character.attributes[a.key as keyof Character["attributes"]])}`).join(" · ")} alert={left("attr") > 0 ? `${plural(left("attr"), "point")} to spend` : left("attr") < 0 ? `over by ${-left("attr")}` : ""}>
+    <div class="row small">
+      <span class="muted">Method (p. 12):</span>
+      {#each METHODS as m}<label class="inline"><input type="radio" name="attr-method" checked={method === m.k} disabled={!editable} onchange={() => setMethod(m.k)} /> {m.label}</label>{/each}
+    </div>
     <div class="attrs">
       {#each rs.attributes as a}
         {@const val = character.attributes[a.key as keyof Character["attributes"]]}
         <div class="attr">
           <span class="lbl">{a.label}</span>
+          {#if b.base}
+            <select class="small" value={b.base.values[a.key] ?? ""} disabled={!editable} title={b.base.method === "array" ? "Standard Array value" : "Your roll: 1d6 − 3"} onchange={(e) => setBase(a.key, Number(e.currentTarget.value))}>
+              {#if b.base.values[a.key] === undefined}<option value="">roll…</option>{/if}
+              {#each b.base.method === "array" ? STANDARD_ARRAY : [3, 2, 1, 0, -1, -2] as n}<option value={n}>{sign(n)}</option>{/each}
+            </select>
+          {/if}
           <div class="stepper">
-            {#if editable}<button class="mini" disabled={val <= -2} onclick={() => setAttr(a.key, val - 1)}>−</button>{/if}
+            {#if editable}<button class="mini" disabled={val <= (b.base?.method === "array" ? (b.base.values[a.key] ?? -2) : -2)} onclick={() => setAttr(a.key, val - 1)}>−</button>{/if}
             <b>{sign(val)}</b>
             {#if editable}<button class="mini" disabled={val >= attrLimit || left("attr") <= 0} onclick={() => setAttr(a.key, val + 1)}>+</button>{/if}
           </div>
         </div>
       {/each}
     </div>
-    <p class="muted small"><b>{left("attr")}</b> of {max("attr")} point{max("attr") === 1 ? "" : "s"} left. Each attribute starts at −2 and each point raises it by 1, up to {sign(attrLimit)} at level {character.level}. Your highest attribute is your Prime.</p>
+    <p class="muted small"><b>{left("attr")}</b> of {max("attr")} point{max("attr") === 1 ? "" : "s"} left. {#if method === "array"}Give each attribute one of 3, 1, 0 and −2 (choosing a value swaps it), then spend the 2 bonus points{:else if method === "roll"}Roll 1d6 − 3 four times and enter each result, then spend the 2 bonus points. If your highest is still below 3, you may lower another attribute to raise it by the same amount{:else}Each attribute starts at −2 and each point raises it by 1{/if}, up to {sign(attrLimit)} at level {character.level}. Your highest attribute is your Prime.</p>
   </Fold>
 
   <Fold id="ancestry" title="2. Ancestry" summary={[anc?.name, ...(b.traits ?? []).map(name)].filter(Boolean).join(" · ")} alert={ancestryAlert}>
@@ -273,9 +312,9 @@
     </details>
     {#if rs.languages?.length}
       <details class="sub" open={(left("language") ?? 0) > 0}>
-        <summary>Languages <span class="muted small">{left("language")} of {max("language")} points left · Common is free</span></summary>
+        <summary>Languages <span class="muted small">{left("language")} of {max("language")} points left · Common is free{#each [...featureLanguages(character, rs)] as [k, from]} · {rs.languages?.find((l) => l.key === k)?.label} from {from}{/each}</span></summary>
         <div class="mgrid">
-          {#each rs.languages.filter((l) => !l.free) as l}
+          {#each rs.languages.filter((l) => !l.free && !featureLanguages(character, rs).has(l.key)) as l}
             <label class="mrow"><span>{l.label}</span>
               <select value={character.skills[`lang.${l.key}`] ?? 0} disabled={!editable} onchange={(e) => setSkill(`lang.${l.key}`, Number(e.currentTarget.value))}>
                 <option value={0}>—</option><option value={1}>Limited</option><option value={2}>Fluent</option>

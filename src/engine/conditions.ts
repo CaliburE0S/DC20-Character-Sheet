@@ -51,6 +51,11 @@ export interface RollEffects {
 /** Condition effects on one of your own rolls. `scopes` say what kind of roll it is. */
 export function rollEffects(c: Character, rs: Ruleset, scopes: string[]): RollEffects {
   const out: RollEffects = { edge: 0, reasons: [], ask: [], autoFail: null };
+  for (const g of rs.gearEdges?.(c) ?? []) {
+    if (!g.on.some((s) => scopes.includes(s))) continue;
+    out.edge += g.edge === "adv" ? 1 : -1;
+    out.reasons.push(`${g.label}: ${g.edge === "adv" ? "ADV" : "DisADV"}`);
+  }
   if (!effectsOn(c)) return out;
   for (const { def, stacks } of activeConditions(c, rs)) {
     for (const e of def.effects ?? []) {

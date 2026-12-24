@@ -60,6 +60,8 @@ export interface PackItem {
   r?: boolean;
   /** raises the Mastery Limit by 1 for these keys ("skill.*" = every Skill, "trade.arc" = one Trade) */
   ml?: string[];
+  /** languages this item makes you Fluent in for free (language keys) */
+  fl?: string[];
 }
 export interface PackClass {
   id: string; name: string; key: string; martial: boolean; spellcaster: boolean;
@@ -113,6 +115,12 @@ export interface Build {
   conv?: { skillToTrade?: number; tradeToLang?: number };
   /** how many times a repeatable pick is taken, when more than once */
   n?: Record<string, number>;
+  /**
+   * Starting attributes from the Standard Array or rolls (p. 12): each
+   * attribute's starting value before the 2 bonus points. Absent = Point Buy
+   * (everything starts at −2 with 12 points).
+   */
+  base?: { method: "array" | "roll"; values: Record<string, number> };
   /** Spell List choices: sources or schools for classes that pick them, or a class whose list a martial class uses */
   opts?: { sources?: string[]; schools?: string[]; listClass?: string };
 }
@@ -129,6 +137,8 @@ export function normBuild(v: unknown): Build | undefined {
     ...(b.conv && typeof b.conv === "object" ? { conv: Object.fromEntries((["skillToTrade", "tradeToLang"] as const)
       .map((k) => [k, Number(b.conv![k]) || 0] as const).filter(([, x]) => Number.isInteger(x) && x > 0 && x <= 20)) } : {}),
     ...(b.n && typeof b.n === "object" ? { n: Object.fromEntries(Object.entries(b.n).filter(([k, x]) => k.length < 40 && Number.isInteger(x) && x >= 2 && x <= 9)) } : {}),
+    ...(b.base && typeof b.base === "object" && (b.base.method === "array" || b.base.method === "roll") && b.base.values && typeof b.base.values === "object"
+      ? { base: { method: b.base.method, values: Object.fromEntries(Object.entries(b.base.values).filter(([k, x]) => k.length < 8 && Number.isInteger(x) && x >= -2 && x <= 3)) } } : {}),
     ...(b.opts && typeof b.opts === "object" ? { opts: {
       ...(Array.isArray(b.opts.sources) ? { sources: ids(b.opts.sources) } : {}),
       ...(Array.isArray(b.opts.schools) ? { schools: ids(b.opts.schools) } : {}),
@@ -246,6 +256,15 @@ export function buildParts(c: Character, rs: Ruleset, target: string): Part[] {
   return out;
 }
 
+/** Languages a feature makes the character Fluent in, with the feature's name. */
+export function featureLanguages(c: Character, rs: Ruleset): Map<string, string> {
+  const out = new Map<string, string>();
+  const pack = rs.pack;
+  if (!pack || !c.build) return out;
+  for (const id of activeItems(c, rs)) for (const l of pack.items[id]?.fl ?? []) out.set(l, pack.items[id].n);
+  return out;
+}
+
 // ---------------------------------------------------------------- mastery limits
 
 /** Normal Skill/Trade Mastery Limit by level: Novice (1), +1 every 5 levels, at most Grandmaster (5). */
@@ -297,7 +316,7 @@ export function budgets(c: Character, rs: Ruleset, rules: BuildRules, intValue: 
   const lvl = c.level;
   const fromClass = (k: keyof PackClass["scaling"]) => (cls ? [{ label: cls.name, value: upTo(cls.scaling[k], lvl) }] : []);
   const skillSpent = Object.entries(c.skills).filter(([k]) => !k.startsWith("trade.") && !k.startsWith("lang.")).reduce((t, [, m]) => t + m, 0);
-  const free = new Set((rs.languages ?? []).filter((l) => l.free).map((l) => `lang.${l.key}`));
+  const free = new Set([...(rs.languages ?? []).filter((l) => l.free).map((l) => `lang.${l.key}`), ...[...featureLanguages(c, rs).keys()].map((k) => `lang.${k}`)]);
   const langSpent = Object.entries(c.skills).filter(([k]) => k.startsWith("lang.") && !free.has(k)).reduce((t, [, m]) => t + m, 0);
   const tradeSpent = Object.entries(c.skills).filter(([k]) => k.startsWith("trade.")).reduce((t, [, m]) => t + m, 0);
   const attrSpent = Object.values(c.attributes).reduce((t, v) => t + v + 2, 0);
@@ -315,7 +334,7 @@ export function budgets(c: Character, rs: Ruleset, rules: BuildRules, intValue: 
   const boughtTrade = rs.trades.filter((t) => masteryCap(c, rs, `trade.${t.key}`).bought).length;
   const levelBonus = Object.entries(rules.ancestryPointsAt).filter(([l]) => Number(l) <= lvl).reduce((t, [, n]) => t + n, 0);
   return {
-    attr: budget([{ label: "Starting", value: rules.attributePoints }, ...fromClass("attr"), ...buildParts(c, rs, "points.attr")], attrSpent),
+    attr: budget([...startingAttr(c, rules), ...fromClass("attr"), ...buildParts(c, rs, "points.attr")], attrSpent),
     skill: budget([{ label: "Background", value: rules.skillPoints }, ...fromClass("skill"), { label: "Intelligence", value: intValue }, ...buildParts(c, rs, "points.skill"),
       { label: "Converted to Trade Points", value: -s2t }], skillSpent + boughtSkill),
     trade: budget([{ label: "Background", value: rules.tradePoints }, ...fromClass("trade"), ...buildParts(c, rs, "points.trade"),
@@ -328,6 +347,21 @@ export function budgets(c: Character, rs: Ruleset, rules: BuildRules, intValue: 
     talents: budget([...(cls ? [{ label: "Levels", value: rules.talentLevels.filter((l) => l <= lvl).length }] : []), ...buildParts(c, rs, "known.talents")], count(pack.talents)),
     techniques: budget([], count(pack.techniques)),
   };
+}
+
+/** Standard Array values (p. 12) and the bonus points the array and roll methods add. */
+export const STANDARD_ARRAY = [3, 1, 0, -2];
+const METHOD_BONUS = 2;
+
+/**
+ * Attribute points to start with, counted from −2 like Point Buy: the array or
+ * rolled values are worth (value + 2) each, plus 2 bonus points.
+ */
+function startingAttr(c: Character, rules: BuildRules): Part[] {
+  const base = c.build?.base;
+  if (!base) return [{ label: "Point Buy", value: rules.attributePoints }];
+  const worth = Object.values(base.values).reduce((t, v) => t + v + 2, 0);
+  return [{ label: base.method === "array" ? "Standard Array" : "Rolled", value: worth }, { label: "Bonus points", value: METHOD_BONUS }];
 }
 
 /**

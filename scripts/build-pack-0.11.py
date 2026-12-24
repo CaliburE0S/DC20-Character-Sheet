@@ -201,9 +201,11 @@ EXTRA = {
     "t.berserker.swift-berserker": [["speed", 2]],  # p. 192 "You gain +2 Speed"
     "t.champion.champions-resolve": [[f"save.{a}", 1] for a in ("mig", "agi", "int", "cha")],  # p. 193
     "t.cleric.divine-guidance": [["points.skill", 1]],  # p. 193 "You gain 1 Skill point"
-    "t.monk.steel-fist": [["pd", 1]],  # "You gain +1 PD"
+    "t.monk.steel-fist": [["pd", 1]],
+    "t.general.grit": [["grit.max", 4]],  # p. 191 "You gain 4 Grit Points"  # "You gain +1 PD"
     "o.pact-boon.pact-armor": [["ad", 1, "armor"]],  # +1 AD while wearing the Pact Armor
     # p. 201: each Paragon feature is a Class Talent or a General Talent.
+    "c.rogue.cypher-speech-flavor-feature": [["points.language", 2]],  # Fluent (2 points) in a Mortal Language of your choice
     "sf.paragon.adept": [["known.talents", 1]],
     "sf.paragon.expert": [["known.talents", 1]],
     "sf.paragon.master": [["known.talents", 1]],
@@ -247,6 +249,8 @@ def add(id_, name, page, t, text="", **extra):
     req = re.search(r"\(Requires:? ([^)]*?)(?: Trait)?\)", text) if t == "trait" else None
     if req:
         it["req"] = req.group(1).strip()
+    if id_ == "sf.warlock.eldritch.alien-comprehension-flavor-feature":
+        it["fl"] = ["deep-speech"]  # "You become Fluent in Deep Speech"
     if id_ in LIMIT_UP:
         it["ml"] = LIMIT_UP[id_]
     items[id_] = it

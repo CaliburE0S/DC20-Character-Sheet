@@ -96,6 +96,16 @@ export function deriveBudgets(c: Character, calc: Calc, rs: Ruleset, rules: Buil
     calc.stat(`points.${k}.left`, sum({ label: "Available", value: v.max }, { label: "Spent", value: -v.spent }));
     if (v.spent > v.max && (v.max > 0 || k !== "techniques")) warnings.push(`${v.spent - v.max} more ${NAMES[k]} point${v.spent - v.max > 1 ? "s" : ""} spent than available.`);
   }
+  const base = c.build.base;
+  if (base) {
+    const keys = rs.attributes.map((a) => a.key);
+    if (keys.some((k) => base.values[k] === undefined)) warnings.push(`Enter all four ${base.method === "array" ? "Standard Array" : "rolled"} values under Build > Attributes.`);
+    else if (base.method === "array" && [...keys.map((k) => base.values[k])].sort((a, b) => b - a).join() !== "3,1,0,-2") warnings.push("The Standard Array is 3, 1, 0 and −2, each used once.");
+    if (base.method === "array") for (const a of rs.attributes) {
+      const v = (c.attributes as Record<string, number>)[a.key];
+      if (base.values[a.key] !== undefined && v < base.values[a.key]) warnings.push(`${a.label} is below its starting value of ${base.values[a.key]}.`);
+    }
+  }
   for (const t of activeTraits(c, rs)) {
     const need = missingReq(c, rs, t);
     if (need) warnings.push(`${rs.pack?.items[t]?.n} needs the ${need} trait.`);

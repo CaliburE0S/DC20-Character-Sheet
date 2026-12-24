@@ -114,3 +114,16 @@ Changes:
   Spellcaster Path (p. 201).
 - Blinded/Deafened no longer auto-fail Awareness (not in the 0.11 text).
 - A natural 1 attack notes Exposed for 1 Round (p. 32). Dwarvish spelling.
+
+## Follow-ups (v0.29.0)
+
+- Skills from class and ancestry: in 0.11 these are all Skill/Trade/Language
+  Points (already applied). Direct grants are languages only: Cypher Speech
+  (+2 Language Points for a Mortal language) and Alien Comprehension (Fluent in
+  Deep Speech, pack field `fl`).
+- Heavy Armor (p. 165 Rigid): DisADV on Agility Saves preselected while worn
+  (`ruleset.gearEdges`).
+- Attribute methods (p. 12): Point Buy, Standard Array (3/1/0/−2 + 2 points),
+  Roll (enter 1d6−3 results + 2 points), stored in `build.base`.
+- Grit Talent (p. 191): 4 Grit Points tracker, shown only with the talent,
+  refilled on a Long or Full Rest.

@@ -67,13 +67,13 @@ describe("dc20-0.11", () => {
     expect(computeSheet(hero({ savePoints: { agi: 2, int: 3 } })).warnings.join()).toMatch(/Save Points/);
   });
 
-  it("passive skills, starting movement, no grit", () => {
+  it("passive skills, starting movement, Grit only from the Grit Talent", () => {
     const v = computeSheet(hero({ skills: { awa: 1 } })).values;
     expect(v["skill.awa"]).toBe(5); // prime 3 + 2
     expect(v["passive.awa"]).toBe(15);
     expect(v.startingMovement).toBe(3);
-    expect(v["grit.max"]).toBeUndefined();
-    expect(dc20_0_11.resources.some((r) => r.key === "grit")).toBe(false);
+    expect(v["grit.max"]).toBe(0);
+    expect(dc20_0_11.resources.find((r) => r.key === "grit")?.optional).toBe(true);
     expect(v["skill.med"]).toBeUndefined();
   });
 
@@ -98,12 +98,12 @@ describe("dc20-0.11", () => {
     expect(rules.beyondBrutalEvery).toBeUndefined();
   });
 
-  it("rests and resource buttons work without grit", () => {
+  it("rests and resource buttons; Grit has no points without the talent", () => {
     const c = hero({ resources: { ...hero().resources, sp: 0, grit: 1 } });
     const r = applyRest(c, "long").resources;
     expect(r.sp).toBe(2);
-    expect(r.grit).toBe(1); // untouched, kept for switching back
-    expect(adjustResource(c, "grit", 5).resources.grit).toBe(6); // no max in 0.11, still harmless
+    expect(r.grit).toBe(0); // grit.max is 0 without the Grit Talent
+    expect(adjustResource(c, "grit", 5).resources.grit).toBe(1); // can't go above max (kept if already above)
     expect(adjustResource(c, "sp", 5).resources.sp).toBe(2);
   });
 });

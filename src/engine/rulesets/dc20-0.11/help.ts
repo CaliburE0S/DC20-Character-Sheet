@@ -29,6 +29,8 @@ export const HELP_0_11: Record<string, string> = {
   "hp.bloodied": "At or below this HP you're Bloodied; some effects care about that.",
   "hp.wellBloodied": "At or below this HP you're Well-Bloodied.",
   deathThreshold: "At 0 HP or lower you're on Death's Door (−3 AP, a DC 10 Death Save each turn). At this HP your character dies.",
+  grit: "Grit Points from the Grit Talent: spend them to reduce damage from a hit by 2 each, or to gain ADV on Saves for 1 Round. Back on a Long Rest.",
+  "grit.max": "Grit Points from the Grit Talent: spend them to reduce damage from a hit by 2 each, or to gain ADV on Saves for 1 Round. Back on a Long Rest.",
   spendLimit: "The most Stamina, and separately the most Mana, you can spend on one action.",
 };
 

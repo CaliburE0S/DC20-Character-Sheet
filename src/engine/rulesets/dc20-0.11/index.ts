@@ -100,6 +100,8 @@ export const dc20_0_11: Ruleset = {
     { key: "sp", label: "Stamina", max: "sp.max" },
     { key: "mp", label: "Mana", max: "mp.max" },
     { key: "restPoints", label: "Rest Points", max: "restPoints.max" },
+    // Grit Talent (p. 191): 4 Grit Points, back on a Long Rest.
+    { key: "grit", label: "Grit", max: "grit.max", optional: true },
   ],
   savePoints: { perAttributeMax: SAVE_POINTS_PER_ATTRIBUTE },
   layout: [
@@ -164,6 +166,9 @@ export const dc20_0_11: Ruleset = {
   equipment: EQUIPMENT as EquipmentCatalog,
   help: help0_11,
   buildRules: BUILD_RULES,
+  // p. 165 Rigid: while wearing Heavy Armor you have DisADV on Agility Saves.
+  gearEdges: (c) => c.equipment.some((e) => e.kind === "armor" && e.equipped && /heavy armor/i.test(`${e.name} ${e.notes}`))
+    ? [{ label: "Heavy Armor", edge: "dis", on: ["save.agi"] }] : [],
   // p. 32, 38: Heavy (beat by 5) adds Tier, Brutal (beat by 10) adds Tier again,
   // a natural 20 is a Critical Hit (always hits, +Tier); a natural 1 misses.
   attackRules: {
@@ -182,9 +187,9 @@ export const dc20_0_11: Ruleset = {
   rests: [
     { key: "quick", label: "Quick Rest", refill: [], note: "10 minutes. Spend Rest Points to regain HP." },
     { key: "short", label: "Short Rest", refill: ["sp"], note: "1 hour, at most 2 a day. Spend Rest Points to regain HP." },
-    { key: "long", label: "Long Rest", refill: ["sp", "mp", "restPoints"], clearTempHp: true, clear: ["doomed"],
+    { key: "long", label: "Long Rest", refill: ["sp", "mp", "restPoints", "grit"], clearTempHp: true, clear: ["doomed"],
       note: "8 hours. Spend leftover Rest Points first (they refill after 4 hours). Each 4 hours of sleep removes 1 Exhaustion: lower it yourself." },
-    { key: "full", label: "Full Rest", refill: ["sp", "mp", "restPoints"], clearTempHp: true, clear: ["doomed", "exhaustion"], note: "24 hours somewhere safe." },
+    { key: "full", label: "Full Rest", refill: ["sp", "mp", "restPoints", "grit"], clearTempHp: true, clear: ["doomed", "exhaustion"], note: "24 hours somewhere safe." },
   ],
 
   derive(c, calc) {
@@ -248,6 +253,7 @@ export const dc20_0_11: Ruleset = {
     // Mana Spend Limit and the new Stamina Spend Limit both equal Combat Mastery (p. 42-43).
     calc.stat("spendLimit", sum(CM));
     calc.stat("restPoints.max", sum({ label: "Max HP", value: hpMax }));
+    calc.stat("grit.max", sum(...buildParts(c, dc20_0_11, "grit.max")));
 
     // Speed 5. Exhausted lowers it; Immobilized etc. stop you.
     const stop = cantMove(c, dc20_0_11);
