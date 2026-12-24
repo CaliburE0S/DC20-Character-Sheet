@@ -14,6 +14,7 @@
   import type { RollRequest } from "./roll";
   import ConditionList from "./ConditionList.svelte";
   import ActiveStates from "./ActiveStates.svelte";
+  import { payCost } from "../engine/resources";
   import HelpTab from "./HelpTab.svelte";
   import BuildTab from "./BuildTab.svelte";
   import { switchRuleset, type Ruleset } from "../engine";
@@ -67,10 +68,15 @@
     onroll?.({ kind: "attack", label: `${character.name}: ${label}`, modifier, damage, ...conds("attack") });
   // Spells and maneuvers roll the Spell Check / Martial Check as an attack (shows Hit/Heavy/Brutal).
   // Spell Attacks carry their Hit damage so the result shows Heavy/Brutal damage too.
-  const castOrPerform = (name: string, kind: "spell" | "maneuver") => {
+  // Rolling also pays the base MP/SP cost (enhancements are adjusted by hand).
+  const castOrPerform = (name: string, kind: "spell" | "maneuver", id: string) => {
     if (!onroll) return;
-    const dmg = kind === "spell" ? Object.values(rs.pack?.items ?? {}).find((i) => i.t === "spell" && i.n === name)?.dmg : undefined;
-    attack(`${name} (${kind === "spell" ? "Spell" : "Martial"} Check)`, sheet.values.attack ?? 0, dmg ?? "");
+    const it = rs.pack?.items[id];
+    const paid = editable ? payCost(character, it?.cost) : { character, notes: [] };
+    if (paid.character !== character) onchange(paid.character);
+    const label = `${name} (${kind === "spell" ? "Spell" : "Martial"} Check)`;
+    const c = conds("attack");
+    onroll({ kind: "attack", label: `${character.name}: ${label}`, modifier: sheet.values.attack ?? 0, damage: (kind === "spell" ? it?.dmg : undefined) ?? "", edge: c.edge, notes: [...paid.notes, ...c.notes] });
   };
   const hasPicks = $derived(!!rs.pack && !!character.build && (character.build.picks ?? []).some((id) => rs.pack!.spells.includes(id) || rs.pack!.maneuvers.includes(id)));
   const roll = (label: string, modifier: number, key: string) =>

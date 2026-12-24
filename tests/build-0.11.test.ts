@@ -344,4 +344,19 @@ describe("0.11 full rules pass", () => {
     const withJack = { ...sorc, build: { ...sorc.build!, picks: [...sorc.build!.picks, "o.chaos.jack"] } };
     expect(v(withJack)["points.trade.max"]).toBe(v(sorc)["points.trade.max"] + 1);
   });
+
+  it("casting pays the base MP/SP cost, with spend-limit and not-enough notes", async () => {
+    const { payCost, resourceCost } = await import("../src/engine/resources");
+    expect(resourceCost("1 AP + 2 MP")).toEqual({ mp: 2, sp: 0 });
+    expect(resourceCost("1 AP + X MP (minimum of 1)")).toEqual({ mp: 1, sp: 0 });
+    expect(resourceCost("2 AP")).toEqual({ mp: 0, sp: 0 });
+    const wiz = hero({}, { class: cls("Wizard").id });
+    const full = { ...wiz, resources: { ...wiz.resources, mp: 6 } };
+    const r = payCost(full, "1 AP + 2 MP");
+    expect(r.character.resources.mp).toBe(4);
+    expect(r.notes.join(" ")).toMatch(/over your spend limit of 1/);
+    const broke = payCost({ ...wiz, resources: { ...wiz.resources, mp: 0 } }, "1 AP + 1 MP");
+    expect(broke.character.resources.mp).toBe(0);
+    expect(broke.notes.join(" ")).toMatch(/Not enough MP/);
+  });
 });

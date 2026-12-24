@@ -27,6 +27,36 @@ export function onDeathsDoor(before: Character, after: Character): Character {
   return { ...after, conditions: { ...after.conditions, exhaustion: { stacks: (cur?.stacks ?? 0) + dd.exhaustion, note: cur?.note || "Death's Door" } } };
 }
 
+/** MP and SP in a printed spell/maneuver cost ("1 AP + 2 MP"; "X MP (minimum of 1)" counts its minimum). */
+export function resourceCost(cost: string | undefined): { mp: number; sp: number } {
+  const get = (unit: string) => {
+    const m = new RegExp(`(\\d+|X) ${unit}\\b(?:\\s*\\(minimum of (\\d+)\\))?`).exec(cost ?? "");
+    return m ? (m[1] === "X" ? Number(m[2] ?? 1) : Number(m[1])) : 0;
+  };
+  return { mp: get("MP"), sp: get("SP") };
+}
+
+/**
+ * Pay a spell or maneuver's base MP/SP cost. Nothing is taken if there isn't
+ * enough; `notes` say what happened (and if the cost is over the spend limit).
+ */
+export function payCost(c: Character, cost: string | undefined): { character: Character; notes: string[] } {
+  const { mp, sp } = resourceCost(cost);
+  if (!mp && !sp) return { character: c, notes: [] };
+  const v = computeSheet(c).values;
+  const limit = v.spendLimit;
+  const notes: string[] = [];
+  const res = { ...c.resources };
+  for (const [key, n, name] of [["mp", mp, "MP"], ["sp", sp, "SP"]] as const) {
+    if (!n) continue;
+    if (limit !== undefined && n > limit) notes.push(`${n} ${name} is over your spend limit of ${limit}.`);
+    if ((res[key] ?? 0) < n) { notes.push(`Not enough ${name}: you have ${res[key] ?? 0}, it costs ${n}. Nothing was taken.`); continue; }
+    res[key] -= n;
+    notes.push(`Took ${n} ${name} (now ${res[key]}/${v[`${key}.max`] ?? "?"}). Spending more on enhancements? Lower it with − on the sheet.`);
+  }
+  return { character: { ...c, resources: res }, notes };
+}
+
 /** Healing never goes above max HP. */
 export function applyHealing(c: Character, amount: number): Character {
   const max = computeSheet(c).values["hp.max"];

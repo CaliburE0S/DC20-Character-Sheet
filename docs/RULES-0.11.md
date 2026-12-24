@@ -140,3 +140,7 @@ Changes:
 - Spell Attacks carry their Hit damage (pack field `dmg`), so the roll shows
   Hit/Heavy/Brutal damage with the damage type.
 - Sorcerer subclasses: optional Paragon Flavor Feature (+1 Trade Point).
+- v0.31.0: the 🎲 on a spell or maneuver also pays its base MP/SP cost
+  ("X MP (minimum of 1)" pays 1). Nothing is taken if there isn't enough; the
+  roll notes say when the cost is over the spend limit. Enhancements are paid
+  by hand with − on Mana/Stamina.

@@ -11,7 +11,7 @@
     sheet: ComputedSheet;
     /** show just these groups */
     only?: string[] | null;
-    onroll?: (label: string, kind: "spell" | "maneuver") => void;
+    onroll?: (label: string, kind: "spell" | "maneuver", id: string) => void;
   } = $props();
   const rs = $derived(sheet.ruleset);
   const pack = $derived(rs.pack);
@@ -57,7 +57,7 @@
           {/if}
         </div>
         {#if onroll && (g.key === "spells" || g.key === "maneuvers")}
-          <button class="roll" title="Opens the Dice window with the {g.key === "spells" ? "Spell" : "Martial"} Check ready" onclick={() => onroll(it.n, g.key === "spells" ? "spell" : "maneuver")}>
+          <button class="roll" title="Opens the Dice window with the {g.key === "spells" ? "Spell" : "Martial"} Check ready{/MP|SP/.test(it.cost ?? "") ? ` and takes the ${it.cost?.replace(/^\d+ AP \+ /, "")}` : ""}" onclick={() => onroll(it.n, g.key === "spells" ? "spell" : "maneuver", id)}>
             🎲 {g.key === "spells" ? "Spell" : "Martial"} {sign(check)}
           </button>
         {/if}
