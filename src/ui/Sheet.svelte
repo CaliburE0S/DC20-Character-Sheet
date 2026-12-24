@@ -13,6 +13,7 @@
   import { leftToDo } from "./readiness";
   import type { RollRequest } from "./roll";
   import ConditionList from "./ConditionList.svelte";
+  import ActiveStates from "./ActiveStates.svelte";
   import HelpTab from "./HelpTab.svelte";
   import BuildTab from "./BuildTab.svelte";
   import { switchRuleset, type Ruleset } from "../engine";
@@ -65,8 +66,12 @@
   const attack = (label: string, modifier: number, damage: string) =>
     onroll?.({ kind: "attack", label: `${character.name}: ${label}`, modifier, damage, ...conds("attack") });
   // Spells and maneuvers roll the Spell Check / Martial Check as an attack (shows Hit/Heavy/Brutal).
-  const castOrPerform = (name: string, kind: "spell" | "maneuver") =>
-    onroll ? attack(`${name} (${kind === "spell" ? "Spell" : "Martial"} Check)`, sheet.values.attack ?? 0, "") : undefined;
+  // Spell Attacks carry their Hit damage so the result shows Heavy/Brutal damage too.
+  const castOrPerform = (name: string, kind: "spell" | "maneuver") => {
+    if (!onroll) return;
+    const dmg = kind === "spell" ? Object.values(rs.pack?.items ?? {}).find((i) => i.t === "spell" && i.n === name)?.dmg : undefined;
+    attack(`${name} (${kind === "spell" ? "Spell" : "Martial"} Check)`, sheet.values.attack ?? 0, dmg ?? "");
+  };
   const hasPicks = $derived(!!rs.pack && !!character.build && (character.build.picks ?? []).some((id) => rs.pack!.spells.includes(id) || rs.pack!.maneuvers.includes(id)));
   const roll = (label: string, modifier: number, key: string) =>
     onroll?.({ kind: "check", label: `${character.name}: ${label}`, modifier, ...conds(key) });
@@ -99,6 +104,7 @@
   <ConditionList conditions={character.conditions} ruleset={rs} {editable} onchange={(c) => set("conditions", c)}
     auto={character.conditionEffects !== false}
     onauto={(on) => onchange({ ...character, conditionEffects: on ? undefined : false })} />
+  <ActiveStates {character} {sheet} {editable} {onchange} />
 {/snippet}
 
 {#snippet attacksBlock()}
@@ -183,7 +189,7 @@
     {/if}
 
     <h2>Resources</h2>
-    <ResourcePanel {character} {sheet} {editable} {onchange} />
+    <ResourcePanel {character} {sheet} {editable} {onchange} {onroll} />
 
     <h2>Conditions</h2>
     {@render conditionsBlock()}
@@ -220,7 +226,7 @@
       </div>
     </details>
   {:else if tab === "Combat"}
-    <ResourcePanel {character} {sheet} {editable} {onchange} />
+    <ResourcePanel {character} {sheet} {editable} {onchange} {onroll} />
     <h2>Conditions</h2>
     {@render conditionsBlock()}
     <div class="tiles combat-top" style="grid-template-columns: repeat({rs.combat.stats.length}, 1fr)">

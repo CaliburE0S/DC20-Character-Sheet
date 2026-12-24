@@ -89,7 +89,7 @@
   const tooLow = (talents: boolean) => [...[...choices.values()].filter((o) => pack.talents.includes(o.id) === talents).flatMap((o) => o.picked),
     ...(talents ? (b?.picks ?? []).filter((id) => pack.talents.includes(id)) : [])]
     .filter((id) => (pack.items[id]?.lv ?? 0) > character.level).map((id) => `${name(id)} needs level ${pack.items[id].lv}`);
-  const openOptions = (talents: boolean) => [...choices.values()].filter((o) => o.count < o.max && pack.talents.includes(o.id) === talents).map((o) => `choose ${o.label}${o.max - o.count > 1 ? "s" : ""}`);
+  const openOptions = (talents: boolean) => [...choices.values()].filter((o) => o.count < o.max && !o.optional && pack.talents.includes(o.id) === talents).map((o) => `choose ${o.label}${o.max - o.count > 1 ? "s" : ""}`);
   const typedBases = $derived(cls && (character.resources.hpBase || character.resources.spBase || character.resources.mpBase));
 
   const left = (k: string) => v[`points.${k}.left`];

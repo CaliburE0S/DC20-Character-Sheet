@@ -26,7 +26,7 @@ export function attackOutcome(rules: AttackRules, total: number, natural: number
   const critExtra = crit ? rules.critDamage(level) : 0;
   const dmg = (extra: number) => {
     const plus = extra + critExtra;
-    if (base !== null) return String(base + plus);
+    if (base !== null) return `${base + plus}${damage.trim().replace(/^\d+/, "")}`;
     const text = damage.trim() || "damage";
     return plus ? `${text} +${plus}` : text;
   };

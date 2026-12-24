@@ -7,7 +7,7 @@
 // Only names, ids, numbers and page numbers are bundled.
 import type { Part } from "./calc";
 import type { Character } from "./character";
-import type { Ruleset } from "./ruleset";
+import type { Ruleset, StateDef, StateEffect } from "./ruleset";
 
 /** `when`: "noArmor" only without armor equipped, "armor" only with armor equipped. */
 export type PackEffect = [target: string, value: number, when?: "noArmor" | "armor"];
@@ -41,13 +41,15 @@ export interface PackItem {
   school?: string;
   sources?: string;
   tags?: string[];
+  /** Spell Attacks: damage on a Hit, as printed ("1 fire") */
+  dmg?: string;
   /** spells/maneuvers: cost and range as printed */
   cost?: string;
   range?: string;
   /** spells/maneuvers this item lets you learn, with their limits */
   g?: PackGrant[];
   /** options to pick inside this feature (Monk Stances, Divine Domains...); `plain` = names only, no text */
-  o?: { n: number; label: string; items: string[]; plain?: boolean };
+  o?: { n: number; label: string; items: string[]; plain?: boolean; /** nothing has to be picked */ optional?: boolean };
   /** an option: the feature it belongs to */
   of?: string;
   /** more picks for another feature's options: [feature id, n] */
@@ -115,6 +117,8 @@ export interface Build {
   conv?: { skillToTrade?: number; tradeToLang?: number };
   /** how many times a repeatable pick is taken, when more than once */
   n?: Record<string, number>;
+  /** "while active" states switched on right now (ruleset `states` keys) */
+  on?: string[];
   /**
    * Starting attributes from the Standard Array or rolls (p. 12): each
    * attribute's starting value before the 2 bonus points. Absent = Point Buy
@@ -137,6 +141,7 @@ export function normBuild(v: unknown): Build | undefined {
     ...(b.conv && typeof b.conv === "object" ? { conv: Object.fromEntries((["skillToTrade", "tradeToLang"] as const)
       .map((k) => [k, Number(b.conv![k]) || 0] as const).filter(([, x]) => Number.isInteger(x) && x > 0 && x <= 20)) } : {}),
     ...(b.n && typeof b.n === "object" ? { n: Object.fromEntries(Object.entries(b.n).filter(([k, x]) => k.length < 40 && Number.isInteger(x) && x >= 2 && x <= 9)) } : {}),
+    ...(Array.isArray(b.on) ? { on: ids(b.on) } : {}),
     ...(b.base && typeof b.base === "object" && (b.base.method === "array" || b.base.method === "roll") && b.base.values && typeof b.base.values === "object"
       ? { base: { method: b.base.method, values: Object.fromEntries(Object.entries(b.base.values).filter(([k, x]) => k.length < 8 && Number.isInteger(x) && x >= -2 && x <= 3)) } } : {}),
     ...(b.opts && typeof b.opts === "object" ? { opts: {
@@ -213,7 +218,7 @@ export function activeItems(c: Character, rs: Ruleset): string[] {
   return [...base, ...picks.filter((id) => { const of = items[id]?.of; return !!of && base.has(of); })];
 }
 
-export interface OptionChoice { id: string; label: string; max: number; picked: string[]; /** picks counting repeats */ count: number }
+export interface OptionChoice { id: string; label: string; max: number; picked: string[]; /** picks counting repeats */ count: number; /** nothing has to be picked */ optional?: boolean }
 
 /** Options to pick inside the character's features and talents, with how many each allows. */
 export function optionChoices(c: Character, rs: Ruleset): OptionChoice[] {
@@ -226,7 +231,7 @@ export function optionChoices(c: Character, rs: Ruleset): OptionChoice[] {
   return active.filter((id) => pack.items[id]?.o).map((id) => {
     const o = pack.items[id].o!;
     const picked = picks.filter((p) => o.items.includes(p));
-    return { id, label: o.label, max: o.n * copies(c, id) + (extra.get(id) ?? 0), picked, count: picked.reduce((t, p) => t + copies(c, p), 0) };
+    return { id, label: o.label, max: o.n * copies(c, id) + (extra.get(id) ?? 0), picked, count: picked.reduce((t, p) => t + copies(c, p), 0), ...(o.optional ? { optional: true } : {}) };
   });
 }
 
@@ -252,6 +257,30 @@ export function buildParts(c: Character, rs: Ruleset, target: string): Part[] {
       const k = copies(c, id);
       out.push({ label: k > 1 ? `${it.n} ×${k}` : it.n, value: v * k });
     }
+  }
+  for (const { label, effect } of activeStateEffects(c, rs)) {
+    for (const s of effect.stats ?? []) if (s.stat === target) out.push({ label, value: s.value });
+  }
+  return out;
+}
+
+/** States the character can switch on (they have a feature that `needs` names). */
+export function availableStates(c: Character, rs: Ruleset): StateDef[] {
+  if (!rs.states || !c.build) return [];
+  const have = new Set(activeItems(c, rs));
+  return rs.states.filter((s) => s.needs.some((id) => have.has(id)));
+}
+
+/** Effects of the states that are on, with their add-ons, each labelled for breakdowns. */
+export function activeStateEffects(c: Character, rs: Ruleset): { label: string; effect: StateEffect }[] {
+  const on = new Set(c.build?.on ?? []);
+  if (!on.size) return [];
+  const have = new Set(activeItems(c, rs));
+  const out: { label: string; effect: StateEffect }[] = [];
+  for (const s of availableStates(c, rs)) {
+    if (!on.has(s.key)) continue;
+    out.push({ label: s.label, effect: s });
+    for (const a of s.addons ?? []) if (have.has(a.needs)) out.push({ label: `${s.label}: ${rs.pack?.items[a.needs]?.n ?? a.needs}`, effect: a });
   }
   return out;
 }

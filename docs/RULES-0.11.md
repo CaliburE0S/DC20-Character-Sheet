@@ -127,3 +127,16 @@ Changes:
   Roll (enter 1d6−3 results + 2 points), stored in `build.base`.
 - Grit Talent (p. 191): 4 Grit Points tracker, shown only with the talent,
   refilled on a Long or Full Rest.
+
+## Play helpers (v0.30.0)
+
+- "Active now" switches (rulesets/dc20-0.11/states.ts, stored in `build.on`):
+  Raging (p. 227: PD/AD −5, ADV on Might and Agility Saves, plus talent and
+  Spirit Guardian add-ons) and each picked Monk Stance (p. 256, one at a time;
+  Gazelle +3 Speed/Jump, Turtle ADV Might Saves; Mystic Soul Expert +2
+  Speed/Jump in any Stance). Wild Form isn't modelled (own stat block).
+- Death's Door (p. 35-36): dropping to 0 HP adds Exhausted 1; a box shows the
+  rules and a Death Save roll that explains the result.
+- Spell Attacks carry their Hit damage (pack field `dmg`), so the roll shows
+  Hit/Heavy/Brutal damage with the damage type.
+- Sorcerer subclasses: optional Paragon Flavor Feature (+1 Trade Point).

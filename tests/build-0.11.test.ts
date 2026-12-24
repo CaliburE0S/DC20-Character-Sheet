@@ -319,4 +319,29 @@ describe("0.11 full rules pass", () => {
     const rolled = hero({ attributes: { mig: 2, agi: 0, int: -1, cha: -2 } }, { base: { method: "roll", values: { mig: 2, agi: 0, int: -1, cha: -2 } } });
     expect(v(rolled)["points.attr.max"]).toBe(4 + 2 + 1 + 0 + 2);
   });
+
+  it("Rage and Monk Stances apply only while on; Death's Door; spell damage; Sorcerer flavor option", async () => {
+    const { rollEffects } = await import("../src/engine/conditions");
+    const { onDeathsDoor, applyDamage } = await import("../src/engine/resources");
+    const { availableStates, optionChoices: oc } = await import("../src/engine/build");
+    const zerk = hero();
+    expect(availableStates(zerk, dc20_0_11).map((s) => s.key)).toEqual(["rage"]);
+    const raging = hero({}, { on: ["rage"] });
+    expect(v(raging).pd).toBe(v(zerk).pd - 5);
+    expect(rollEffects(raging, dc20_0_11, ["save.mig"]).edge).toBe(1);
+    const monk = (on: string[] = []) => hero({}, { class: cls("Monk").id, picks: ["o.monk-stance.gazelle-stance", "o.monk-stance.bear-stance"], on });
+    expect(v(monk(["stance.gazelle-stance"])).speed).toBe(v(monk()).speed + 3);
+    expect(v(monk(["stance.bear-stance"])).speed).toBe(v(monk()).speed);
+    const up = { ...zerk, resources: { ...zerk.resources, hp: 5 } };
+    const hit = onDeathsDoor(up, applyDamage(up, 7));
+    expect(hit.conditions.exhaustion?.stacks).toBe(1);
+    expect(dc20_0_11.deathsDoor!.saveOutcome(16, 12)).toMatch(/regain 1 HP/);
+    expect(dc20_0_11.deathsDoor!.saveOutcome(4, 3)).toMatch(/Bleeding 2/);
+    expect(pack.items["s.fire-bolt"].dmg).toBe("1 fire");
+    const sorc = hero({ level: 3 }, { class: cls("Sorcerer").id, picks: ["sub.sorcerer.chaos"] });
+    const o = oc(sorc, dc20_0_11).find((x) => x.id === "sf.sorcerer.chaos.surge-of-chaos")!;
+    expect(o.optional).toBe(true);
+    const withJack = { ...sorc, build: { ...sorc.build!, picks: [...sorc.build!.picks, "o.chaos.jack"] } };
+    expect(v(withJack)["points.trade.max"]).toBe(v(sorc)["points.trade.max"] + 1);
+  });
 });

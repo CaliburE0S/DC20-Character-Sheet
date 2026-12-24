@@ -738,6 +738,22 @@ for g in items["c.wizard.spell-school-initiate"]["g"]:
     g[2].pop("note", None)
     g[2]["optSchools"] = True
 
+# p. 263-264: the Sorcerer subclasses have no Flavor Feature yet and may use
+# the Paragon one (Jack of One Trade: 1 Trade Point) meanwhile. Optional.
+for fid in ("sf.sorcerer.spellweaver.exacting-hand", "sf.sorcerer.chaos.surge-of-chaos"):
+    oid = f"o.{fid.split('.')[2]}.jack"
+    add(oid, "Jack of One Trade (Paragon Flavor Feature)", 201, "option", "You gain 1 Trade Point.", of=fid)
+    option_text[oid] = "<p>You gain 1 Trade Point (the Paragon Subclass Flavor Feature, p. 201).</p>"
+    items[fid]["o"] = {"n": 1, "label": "optional Flavor Feature", "items": [oid], "optional": True}
+
+# Spell Attacks' damage on a Hit ("Hit: The target takes 1 Fire damage"), for the roll result.
+HIT_DMG = re.compile(r"Hit: The targets? takes? (\d+) ((?:[A-Z][a-z]+(?:, | or |, or ))*[A-Z][a-z]+) [Dd]amage")
+for sid in spells:
+    b = block(items[sid]["n"], items[sid]["p"], lambda k, x: k in ("H1", "H2", "H3"))
+    m = HIT_DMG.search(re.sub(r"\s+", " ", " ".join(x[1] for x in b))) if b else None
+    if m and not items[sid]["n"].startswith("Summon "):  # a summon's own attacks, not the spell's
+        items[sid]["dmg"] = f"{m.group(1)} {m.group(2).lower()}"
+
 pack = {
     "source": {"book": "DC20 Core Rules Beta 0.11"},
     "classes": classes,

@@ -174,7 +174,7 @@ describe("attack outcome (dc20rpg 0.10.7.1 rules)", () => {
   });
   it("lists hit, heavy and brutal thresholds", () => {
     const o = attackOutcome(rules, 17, 12, "2 S");
-    expect(o.tiers.map((t) => [t.maxDefense, t.damage])).toEqual([[17, "2"], [12, "3"], [7, "4"]]);
+    expect(o.tiers.map((t) => [t.maxDefense, t.damage])).toEqual([[17, "2 S"], [12, "3 S"], [7, "4 S"]]);
   });
   it("natural 20 adds crit damage, natural 1 misses", () => {
     expect(attackOutcome(rules, 25, 20, "2").tiers[0].damage).toBe("4");

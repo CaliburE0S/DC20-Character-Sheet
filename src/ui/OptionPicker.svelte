@@ -26,8 +26,8 @@
 {#if o}
   <div class="opts">
     <div class="head small">
-      <b>{o.label}</b>: choose {choice.max}
-      {#if left > 0}<span class="warn"> ({left} to choose)</span>{:else if left < 0}<span class="warn"> ({-left} too many)</span>{/if}
+      <b>{o.label}</b>: {choice.optional ? `you may choose ${choice.max}` : `choose ${choice.max}`}
+      {#if left > 0 && !choice.optional}<span class="warn"> ({left} to choose)</span>{:else if left < 0}<span class="warn"> ({-left} too many)</span>{/if}
       {#if full && editable}<button class="link" onclick={() => (showAll = !showAll)}>{showAll ? "hide others" : "change"}</button>{/if}
     </div>
     {#if o.plain}

@@ -3,6 +3,7 @@
 // applies it. A sheet can turn all of it off (character.conditionEffects === false).
 import type { Character } from "./character";
 import type { ConditionDef, Ruleset } from "./ruleset";
+import { activeStateEffects } from "./build";
 
 type Part = { label: string; value: number };
 
@@ -51,6 +52,13 @@ export interface RollEffects {
 /** Condition effects on one of your own rolls. `scopes` say what kind of roll it is. */
 export function rollEffects(c: Character, rs: Ruleset, scopes: string[]): RollEffects {
   const out: RollEffects = { edge: 0, reasons: [], ask: [], autoFail: null };
+  for (const { label, effect } of activeStateEffects(c, rs)) {
+    for (const e of effect.edges ?? []) {
+      if (!e.on.some((s) => scopes.includes(s))) continue;
+      out.edge += e.edge === "adv" ? 1 : -1;
+      out.reasons.push(`${label}: ${e.edge === "adv" ? "ADV" : "DisADV"}`);
+    }
+  }
   for (const g of rs.gearEdges?.(c) ?? []) {
     if (!g.on.some((s) => scopes.includes(s))) continue;
     out.edge += g.edge === "adv" ? 1 : -1;

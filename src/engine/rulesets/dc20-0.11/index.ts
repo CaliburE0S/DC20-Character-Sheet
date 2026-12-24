@@ -7,6 +7,7 @@
 
 import type { Ruleset } from "../../ruleset";
 import { CONDITIONS_0_11 } from "./conditions";
+import { STATES_0_11 } from "./states";
 import { cantMove, conditionParts } from "../../conditions";
 import { highest, noted, sum, type Part } from "../../calc";
 import { deriveBudgets, deriveTrades, exhaustionPart, TRADES_0_10 } from "../shared";
@@ -166,6 +167,19 @@ export const dc20_0_11: Ruleset = {
   equipment: EQUIPMENT as EquipmentCatalog,
   help: help0_11,
   buildRules: BUILD_RULES,
+  states: STATES_0_11,
+  // Death's Door (p. 35-36): Exhaustion 1 on dropping to 0 HP, −3 AP, a DC 10 Death Save each turn.
+  deathsDoor: {
+    exhaustion: 1,
+    note: "Your current and max AP are 3 lower. At the start of each of your turns, make a DC 10 Death Save (a plain d20). Healing to 1 HP or more ends it.",
+    saveOutcome: (total, natural) =>
+      natural === 20 ? "Critical success: you're restored to 1 HP."
+      : natural === 1 ? "Critical failure: you gain Bleeding 2 and fall Unconscious until you're restored to 1 HP."
+      : total >= 15 ? "Success by 5: you regain 1 HP."
+      : total >= 10 ? "Success: no change."
+      : total <= 5 ? "Failure by 5: you gain Bleeding 2."
+      : "Failure: you gain Bleeding 1.",
+  },
   // p. 165 Rigid: while wearing Heavy Armor you have DisADV on Agility Saves.
   gearEdges: (c) => c.equipment.some((e) => e.kind === "armor" && e.equipped && /heavy armor/i.test(`${e.name} ${e.notes}`))
     ? [{ label: "Heavy Armor", edge: "dis", on: ["save.agi"] }] : [],

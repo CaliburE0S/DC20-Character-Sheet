@@ -182,7 +182,8 @@
     }
     const natural = res.values[0];
     if (r.kind === "check") {
-      lastRoll = { label, text: String(res.total), ok: true, detail: [`d20 ${natural} ${sgn(r.modifier)}`, ...notes] };
+      const dd = r.deathSave ? getRuleset(shown?.ruleset ?? LATEST_RULESET).deathsDoor : undefined;
+      lastRoll = { label, text: String(res.total), ok: true, detail: [`d20 ${natural} ${sgn(r.modifier)}`, ...(dd ? [dd.saveOutcome(res.total, natural)] : []), ...notes] };
       return;
     }
     const rules = getRuleset(shown?.ruleset ?? LATEST_RULESET).attackRules;

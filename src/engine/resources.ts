@@ -16,6 +16,17 @@ export function applyDamage(c: Character, amount: number): Character {
   };
 }
 
+/**
+ * Dropping from above 0 HP to 0 or lower puts you on Death's Door: in 0.11
+ * you gain Exhaustion 1 (p. 35). Call with the character before and after.
+ */
+export function onDeathsDoor(before: Character, after: Character): Character {
+  const dd = computeSheet(after).ruleset.deathsDoor;
+  if (!dd || before.resources.hp <= 0 || after.resources.hp > 0) return after;
+  const cur = after.conditions.exhaustion;
+  return { ...after, conditions: { ...after.conditions, exhaustion: { stacks: (cur?.stacks ?? 0) + dd.exhaustion, note: cur?.note || "Death's Door" } } };
+}
+
 /** Healing never goes above max HP. */
 export function applyHealing(c: Character, amount: number): Character {
   const max = computeSheet(c).values["hp.max"];

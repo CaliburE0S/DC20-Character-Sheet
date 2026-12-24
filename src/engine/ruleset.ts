@@ -48,6 +48,24 @@ export interface ConditionDef {
 
 export type ResourceKey = "hp" | "tempHp" | "sp" | "mp" | "grit" | "restPoints";
 
+/** A stat change or roll edge from a "while active" state (Rage, a Monk Stance). */
+export interface StateEffect {
+  stats?: { stat: string; value: number }[];
+  edges?: { edge: "adv" | "dis"; on: RollScope[]; label?: string }[];
+  /** what the sheet can't apply, in our words */
+  note?: string;
+}
+/** A state the player switches on and off during play. Shown when the character has one of `needs`. */
+export interface StateDef extends StateEffect {
+  key: string;
+  label: string;
+  needs: string[];
+  /** only one state of a group at a time (Monk Stances) */
+  group?: string;
+  /** more effects while another feature is also active (Mystic Soul's Expert feature in a Stance) */
+  addons?: (StateEffect & { needs: string })[];
+}
+
 /** Everything version-specific lives behind this interface. */
 export interface Ruleset {
   id: string;
@@ -85,6 +103,10 @@ export interface Ruleset {
   buildRules?: BuildRules;
   /** Attack outcome rules (ported from dc20rpg, not invented). */
   attackRules: AttackRules;
+  /** Death's Door (0.11 p. 35-36): what happens at 0 HP, and what a Death Save roll means. */
+  deathsDoor?: { exhaustion: number; note: string; saveOutcome(total: number, natural: number): string };
+  /** "While active" states (Rage, Monk Stances) the player toggles; their numbers apply while on. */
+  states?: StateDef[];
   /** ADV/DisADV that equipped gear puts on your own rolls (0.11 Heavy Armor: DisADV on Agility Saves). */
   gearEdges?: (c: Character) => { label: string; edge: "adv" | "dis"; on: RollScope[] }[];
   /** Compute every derived stat. Must only call calc.stat / calc.get. */
