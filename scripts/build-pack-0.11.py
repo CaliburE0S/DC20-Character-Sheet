@@ -491,10 +491,10 @@ sl = pages(70, 160)
 for i, (k, t, pn) in enumerate(sl):
     if k == "H3" and i + 1 < len(sl) and sl[i + 1][1].startswith(("Source:", "Spell List:")):
         src = sl[i + 1][1].split(":", 1)[1].strip()
-        school = next((x[1].split(":", 1)[1].strip() for x in sl[i + 1:i + 4] if x[1].startswith("School:")), "")
+        school = next((x[1].split(":", 1)[1].strip() for x in sl[i + 1:i + 4] if x[1].startswith(("School:", "Spell School:"))), "")
         tags = ""
         for j in range(i + 1, i + 8):
-            if sl[j][1].startswith("Tags:"):
+            if sl[j][1].startswith(("Tags:", "Spell Tags:")):  # p. 114: Lightning Rod says "Spell Tags"
                 tags = sl[j][1].split(":", 1)[1]
                 for x in sl[j + 1:j + 3]:
                     if x[1].startswith("Cost:") or ":" in x[1]:
@@ -504,6 +504,8 @@ for i, (k, t, pn) in enumerate(sl):
         sid = f"s.{slug(t)}"
         if not school and t.startswith("Summon "):
             school = "Conjuration"  # p. 68-69: Summon spells are listed under Conjuration
+        # The book writes "Emotion" (Command) and "Plant" (Nature's Tether) once each; its tag list (p. 64-66) says Emotions and Plants.
+        tags = re.sub(r"\bEmotion\b", "Emotions", re.sub(r"\bPlant\b", "Plants", tags))
         if sid not in items:
             spells.append(add(sid, t, pn, "spell", school=school, sources=src, **fields(sl[i + 1:i + 10]),
                               tags=[x.strip() for x in tags.split(",") if x.strip()]))
@@ -525,7 +527,7 @@ def to_html(lines):
         para, kind = [], None
     FIELD = re.compile(r"^(•\s*)?(Cost|Range|Duration|Targets?|Area|Requirements?|Source|School|Tags|Spell List):")
     for k, t in lines:
-        if kind and para and FIELD.match(para_src[-1] if para_src else ""):
+        if kind and para and FIELD.match(para_src[-1] if para_src else "") and not para_src[-1].rstrip().endswith(","):
             flush()  # one-line fields (Cost, Range, ...) end their paragraph
         para_src.append(t)
         if k == "SUB" or k == "H3":
